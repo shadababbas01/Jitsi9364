@@ -517,7 +517,9 @@ class OverflowMenu extends PureComponent<IProps, IState> {
                     <D />
                     <TranslatedLiveCaptionsOverflowButton { ...topRowProps } />
                     <D />
-                    <SummaryButton { ...sheetRowProps } />
+                    <SummaryButton
+                        { ...sheetRowProps }
+                        testID = 'summary-button' />
 
                     {/*
                       * Shown to moderators only, and it says which of the two things it does: a session is started and
