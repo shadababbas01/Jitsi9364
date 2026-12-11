@@ -132,6 +132,16 @@ class CustomisedToolBox extends Component<Props, *> {
     };
 
     _addToCall = () => {
+        // Open the host app's user picker straight from the audio call screen,
+        // so returning from it lands back here instead of on the participants pane.
+        const nativeAddToCall = NativeModules?.NativeCallsNew?.addToCall ?? OpenMelpChat?.addToCall;
+
+        if (nativeAddToCall) {
+            nativeAddToCall();
+
+            return;
+        }
+
         this.props.dispatch(openParticipantsPane());
         navigate(screen.conference.participants);
     };

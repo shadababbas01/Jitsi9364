@@ -8,6 +8,11 @@ export interface IMessage {
     error?: Object;
     fileMetadata?: IFileMetadata;
     isFromGuest?: boolean;
+
+    /**
+     * The room itself (or a system component) sent this message, not a person.
+     */
+    isFromServer?: boolean;
     isFromVisitor?: boolean;
     isReaction: boolean;
     lobbyChat: boolean;

@@ -260,6 +260,7 @@ MiddlewareRegistry.register(store => next => action => {
         if (data?.type === MESSAGE_TYPE_SYSTEM && data.message) {
             _handleReceivedMessage(store, {
                 displayName: data.displayName ?? i18next.t('chat.systemDisplayName'),
+                isFromServer: true,
                 participantId,
                 lobbyChat: false,
                 message: data.message,
@@ -618,6 +619,7 @@ function _onConferenceMessageReceived(store: IStore,
     }
     _handleReceivedMessage(store, {
         displayName,
+        isFromServer: fromServer,
         isFromVisitor,
         participantId,
         message,
@@ -743,8 +745,9 @@ const ANNOUNCE_RECEIVED_MESSAGES = false;
  * @returns {void}
  */
 function _handleReceivedMessage({ dispatch, getState }: IStore,
-        { displayName, isFromVisitor, lobbyChat, message, messageId, participantId, privateMessage, source, timestamp }: {
-            displayName?: string; isFromVisitor?: boolean; lobbyChat: boolean; message: string;
+        { displayName, isFromServer, isFromVisitor, lobbyChat, message, messageId, participantId, privateMessage, source,
+            timestamp }: {
+            displayName?: string; isFromServer?: boolean; isFromVisitor?: boolean; lobbyChat: boolean; message: string;
             messageId?: string; participantId: string; privateMessage: boolean; source?: string; timestamp: number; },
         shouldPlaySound = true,
         isReaction = false
@@ -802,6 +805,7 @@ function _handleReceivedMessage({ dispatch, getState }: IStore,
         timestamp: millisecondsTimestamp,
         messageId,
         isReaction,
+        isFromServer: Boolean(isFromServer),
         isFromVisitor,
         isFromGuest: source === 'guest'
     };

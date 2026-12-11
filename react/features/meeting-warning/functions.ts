@@ -407,7 +407,7 @@ export function parseJsonMessage(message: string): any {
  * Prosody announces the plan duration as a plain chat message when the meeting starts. Meeting limits use the
  * capping popup instead, so the announcement is kept out of chat.
  */
-const CALL_LIMIT_SYSTEM_MESSAGE_REGEX = /^This call is limited to \d+(?:\.\d+)? minutes?\.?$/i;
+const CALL_LIMIT_SYSTEM_MESSAGE_REGEX = /^This call is limited to \d+(?:\.\d+)? (?:seconds?|minutes?|hours?)\.?$/i;
 
 /**
  * Whether a received chat message is the server's plan-duration announcement.

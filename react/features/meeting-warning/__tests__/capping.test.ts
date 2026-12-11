@@ -222,6 +222,12 @@ describe('consumeServerChatMessage', () => {
     it('keeps the duration announcement and usage telemetry out of chat', () => {
         expect(runThunk(consumeServerChatMessage('This call is limited to 40 minutes.', true, false), {}).result)
             .toBe(true);
+        expect(runThunk(consumeServerChatMessage('This call is limited to 300 seconds.', true, false), {}).result)
+            .toBe(true);
+        expect(runThunk(consumeServerChatMessage('This call is limited to 1 second', true, false), {}).result)
+            .toBe(true);
+        expect(runThunk(consumeServerChatMessage('This call is limited to 2 hours.', true, false), {}).result)
+            .toBe(true);
         expect(runThunk(consumeServerChatMessage(JSON.stringify({ type: 'melp-usage' }), false, false), {}).result)
             .toBe(true);
     });

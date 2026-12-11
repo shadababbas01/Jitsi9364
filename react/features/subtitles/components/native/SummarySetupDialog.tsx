@@ -9,8 +9,6 @@ import { hideDialog } from '../../../base/dialog/actions';
 import Icon from '../../../base/icons/components/Icon';
 import { IconArrowDown, IconArrowUp, IconCloseLarge, IconShareDoc } from '../../../base/icons/svg';
 import { isLocalParticipantModerator } from '../../../base/participants/functions';
-import Button from '../../../base/ui/components/native/Button';
-import { BUTTON_MODES, BUTTON_TYPES } from '../../../base/ui/constants.native';
 import { setTranscriptionStartedByCurrentUser } from '../../../chat/actions.any';
 import { showNotification } from '../../../notifications/actions';
 import { NOTIFICATION_TIMEOUT_TYPE } from '../../../notifications/constants';
@@ -169,7 +167,7 @@ export default function SummarySetupDialog() {
                         <View style = { styles.iconContainer }>
                             <Icon
                                 color = '#FFFFFF'
-                                size = { 18 }
+                                size = { 16 }
                                 src = { IconShareDoc } />
                         </View>
                         <Text
@@ -184,8 +182,8 @@ export default function SummarySetupDialog() {
                         hitSlop = { 12 }
                         onPress = { close }>
                         <Icon
-                            color = '#667085'
-                            size = { 20 }
+                            color = '#4B5563'
+                            size = { 22 }
                             src = { IconCloseLarge } />
                     </Pressable>
                 </View>
@@ -227,7 +225,7 @@ export default function SummarySetupDialog() {
                             numberOfLines = { 1 }
                             style = { styles.selectorText }>{ t(`summarySetup.categories.${category}`, { defaultValue: category }) }</Text>
                         <Icon
-                            color = '#667085'
+                            color = '#4B5563'
                             size = { 18 }
                             src = { categoryOpen ? IconArrowUp : IconArrowDown } />
                     </Pressable>
@@ -263,27 +261,38 @@ export default function SummarySetupDialog() {
                             value = { consent } />
                     </View>}
                     <View style = { styles.actions }>
-                        <Button
-                            accessibilityLabel = 'dialog.Cancel'
-                            contentStyle = { styles.buttonContent }
-                            labelKey = 'dialog.Cancel'
-                            mode = { BUTTON_MODES.TEXT }
-                            onClick = { close }
-                            style = { styles.cancelButton }
-                            type = { BUTTON_TYPES.SECONDARY } />
-                        <Button
-                            accessibilityLabel = { submitLabel }
-                            contentStyle = { styles.buttonContent }
-                            disabled = { !submitEnabled || submitting.current }
-                            labelKey = { submitLabel }
-                            mode = { BUTTON_MODES.CONTAINED }
-                            onClick = { submit }
-                            style = { [
+                        <Pressable
+                            accessibilityLabel = { t('dialog.Cancel') }
+                            accessibilityRole = 'button'
+                            onPress = { close }
+                            style = { ({ pressed }) => [ styles.button, styles.cancelButton, pressed && styles.pressed ] }
+                            testID = 'summary-setup-cancel'>
+                            <Text
+                                maxFontSizeMultiplier = { MAX_FONT_SCALE }
+                                numberOfLines = { 1 }
+                                style = { [ styles.buttonText, styles.cancelText ] }>{ t('dialog.Cancel') }</Text>
+                        </Pressable>
+                        <Pressable
+                            accessibilityLabel = { t(submitLabel) }
+                            accessibilityRole = 'button'
+                            accessibilityState = {{ disabled: !submitEnabled }}
+                            disabled = { !submitEnabled }
+                            onPress = { submit }
+                            style = { ({ pressed }) => [
+                                styles.button,
                                 styles.submitButton,
+                                previous && !enabled && styles.stopButton,
                                 !submitEnabled && styles.disabledButton,
-                                previous && !enabled && styles.stopButton
+                                pressed && styles.pressed
                             ] }
-                            type = { BUTTON_TYPES.PRIMARY } />
+                            testID = 'summary-setup-submit'>
+                            <Text
+                                adjustsFontSizeToFit = { true }
+                                maxFontSizeMultiplier = { MAX_FONT_SCALE }
+                                minimumFontScale = { 0.8 }
+                                numberOfLines = { 1 }
+                                style = { [ styles.buttonText, styles.submitText ] }>{ t(submitLabel) }</Text>
+                        </Pressable>
                     </View>
                 </ScrollView>
             </View>
@@ -292,28 +301,32 @@ export default function SummarySetupDialog() {
 }
 
 const styles = StyleSheet.create({
-    actions: { alignItems: 'stretch', flexDirection: 'row', gap: 12, marginTop: 24 },
-    backdrop: { alignItems: 'center', backgroundColor: 'rgba(0,0,0,.65)', flex: 1, justifyContent: 'center', padding: 20 },
-    buttonContent: { height: 50, width: '100%' },
-    cancelButton: { backgroundColor: '#FFFFFF', borderColor: '#D0D5DD', borderRadius: 12, borderWidth: 1, flex: 1, minHeight: 50 },
-    card: { backgroundColor: '#FFFFFF', borderRadius: 20, maxHeight: '90%', maxWidth: 440, overflow: 'hidden', paddingHorizontal: 22, paddingVertical: 24, width: '100%' },
+    actions: { flexDirection: 'row', gap: 11, marginTop: 20 },
+    backdrop: { alignItems: 'center', backgroundColor: 'rgba(0,0,0,.65)', flex: 1, justifyContent: 'center', padding: 24 },
+    button: { alignItems: 'center', borderRadius: 12, flex: 1, justifyContent: 'center', minHeight: 44, paddingHorizontal: 12 },
+    buttonText: { fontSize: 18, fontWeight: '500', textAlign: 'center' },
+    cancelButton: { backgroundColor: '#FFFFFF', borderColor: '#D0D5DD', borderWidth: 1 },
+    cancelText: { color: '#101828' },
+    card: { backgroundColor: '#FFFFFF', borderRadius: 20, maxHeight: '90%', maxWidth: 440, overflow: 'hidden', paddingBottom: 21, paddingHorizontal: 21, paddingTop: 28, width: '100%' },
     content: { paddingBottom: 2 },
-    description: { color: '#667085', fontSize: 15, lineHeight: 22, marginBottom: 20 },
-    disabledButton: { backgroundColor: '#F2F4F7' },
-    header: { alignItems: 'center', flexDirection: 'row', marginBottom: 16 },
-    iconContainer: { alignItems: 'center', backgroundColor: '#EE4136', borderRadius: 8, height: 36, justifyContent: 'center', width: 36 },
-    label: { color: '#101828', fontSize: 16, fontWeight: '600', lineHeight: 22, marginBottom: 10, marginTop: 4 },
-    option: { justifyContent: 'center', minHeight: 48, paddingHorizontal: 16 },
-    optionText: { color: '#101828', fontSize: 16, lineHeight: 22 },
+    description: { color: '#6B7280', fontSize: 15, lineHeight: 19, marginBottom: 20 },
+    disabledButton: { backgroundColor: '#F2A8A1' },
+    header: { alignItems: 'center', flexDirection: 'row', marginBottom: 20 },
+    iconContainer: { alignItems: 'center', backgroundColor: '#E04A3A', borderRadius: 7, height: 28, justifyContent: 'center', width: 28 },
+    label: { color: '#101828', fontSize: 16, fontWeight: '600', lineHeight: 21, marginBottom: 10 },
+    option: { justifyContent: 'center', minHeight: 44, paddingHorizontal: 15 },
+    optionText: { color: '#101828', fontSize: 17, lineHeight: 22 },
     options: { backgroundColor: '#FFFFFF', borderColor: '#D0D5DD', borderRadius: 12, borderWidth: 1, marginTop: 6, overflow: 'hidden' },
-    row: { alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between', marginBottom: 20, minHeight: 48 },
-    rowLabel: { color: '#101828', flex: 1, fontSize: 16, fontWeight: '600', lineHeight: 22, marginRight: 12, paddingRight: 2 },
-    selectedOption: { backgroundColor: '#F8F9FA' },
+    pressed: { opacity: 0.8 },
+    row: { alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between', marginBottom: 20 },
+    rowLabel: { color: '#101828', flex: 1, fontSize: 17, fontWeight: '500', lineHeight: 21, marginRight: 16 },
+    selectedOption: { backgroundColor: '#F2F2F3' },
     selectedText: { color: '#EE4136', fontWeight: '600' },
-    selector: { alignItems: 'center', backgroundColor: '#F8F9FA', borderColor: '#D0D5DD', borderRadius: 12, borderWidth: 1, flexDirection: 'row', justifyContent: 'space-between', minHeight: 52, paddingHorizontal: 16 },
-    selectorText: { color: '#101828', flex: 1, fontSize: 16, lineHeight: 22, marginRight: 12 },
+    selector: { alignItems: 'center', backgroundColor: '#F2F2F3', borderColor: '#D0D5DD', borderRadius: 13, borderWidth: 1, flexDirection: 'row', justifyContent: 'space-between', minHeight: 44, paddingLeft: 15, paddingRight: 17 },
+    selectorText: { color: '#101828', flex: 1, fontSize: 17, lineHeight: 22, marginRight: 12 },
     stopButton: { backgroundColor: '#D92D20' },
-    submitButton: { backgroundColor: '#EE4136', borderRadius: 12, flex: 1, minHeight: 50 },
-    title: { color: '#101828', flex: 1, fontSize: 20, fontWeight: '700', lineHeight: 26, marginLeft: 12, paddingRight: 2 },
+    submitButton: { backgroundColor: '#EE4136' },
+    submitText: { color: '#FFFFFF' },
+    title: { color: '#101828', flex: 1, fontSize: 21, fontWeight: '700', lineHeight: 26, marginLeft: 11 },
     titleRow: { alignItems: 'center', flex: 1, flexDirection: 'row', marginRight: 12 }
 });
