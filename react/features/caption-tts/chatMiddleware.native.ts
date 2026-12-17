@@ -4,12 +4,12 @@ import { IStore } from '../app/types';
 import { CONFERENCE_FAILED, CONFERENCE_LEFT } from '../base/conference/actionTypes';
 import MiddlewareRegistry from '../base/redux/MiddlewareRegistry';
 import { ADD_MESSAGE } from '../chat/actionTypes';
-import { MESSAGE_TYPE_REMOTE } from '../chat/constants';
 import { addLiveTranslationUtterance, setLiveTranslationUtteranceTranslation } from '../live-translation/actions';
 import { isParticipantUntranslated } from '../live-translation/functions.any';
 import { translateLiveCaptionTextCached } from '../subtitles/languages';
 
 import { setChatTtsSpeaker } from './actions';
+import { IReadAloudCandidate, isChatMessageReadAloudCandidate } from './chatReadAloud';
 import { SPOKEN_CACHE_LIMIT } from './constants';
 import {
     getChatReadAloudLanguage,
@@ -106,13 +106,11 @@ function _getQueue({ dispatch }: IStore): CaptionsTtsQueue {
  * @returns {void}
  */
 function _maybeSpeakMessage(store: IStore, action: AnyAction) {
-    const text = typeof action.message === 'string' ? action.message.trim() : '';
-
-    // Only what another participant typed or dictated: the local echo, reactions, shared files and the system's own
-    // notices are not somebody talking to us.
-    if (action.messageType !== MESSAGE_TYPE_REMOTE || action.isReaction || action.fileMetadata || !text) {
+    if (!isChatMessageReadAloudCandidate(action as IReadAloudCandidate)) {
         return;
     }
+
+    const text = action.message.trim();
 
     if (!isChatTtsEnabled(store.getState())) {
         return;

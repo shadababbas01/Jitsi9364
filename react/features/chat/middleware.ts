@@ -247,6 +247,7 @@ MiddlewareRegistry.register(store => next => action => {
         if (data?.type === MESSAGE_TYPE_SYSTEM && data.message) {
             _handleReceivedMessage(store, {
                 displayName: data.displayName ?? i18next.t('chat.systemDisplayName'),
+                isFromServer: true,
                 participantId,
                 lobbyChat: false,
                 message: data.message,
@@ -521,6 +522,9 @@ function _addChatMsgListener(conference: IJitsiConference, store: IStore) {
                 displayName: string, isFromVisitor: boolean, messageId: string, source: string) => {
         /* eslint-enable max-params */
             _onConferenceMessageReceived(store, {
+                // A message with no sender and not from a visitor came from the room itself.
+                fromServer: !participantId && !isFromVisitor,
+
                 // in case of messages coming from visitors we can have unknown id
                 participantId: participantId || displayName,
                 message,
@@ -555,6 +559,7 @@ function _addChatMsgListener(conference: IJitsiConference, store: IStore) {
         JitsiConferenceEvents.PRIVATE_MESSAGE_RECEIVED,
         (participantId: string, message: string, timestamp: number, messageId: string, displayName?: string, isFromVisitor?: boolean) => {
             _onConferenceMessageReceived(store, {
+                fromServer: !participantId && !isFromVisitor,
                 participantId,
                 message,
                 timestamp,
@@ -580,8 +585,9 @@ function _addChatMsgListener(conference: IJitsiConference, store: IStore) {
  * @returns {void}
  */
 function _onConferenceMessageReceived(store: IStore,
-        { displayName, isFromVisitor, message, messageId, participantId, privateMessage, timestamp, source }: {
-            displayName?: string; isFromVisitor?: boolean; message: string; messageId?: string;
+        { displayName, fromServer = false, isFromVisitor, message, messageId, participantId, privateMessage,
+            timestamp, source }: {
+            displayName?: string; fromServer?: boolean; isFromVisitor?: boolean; message: string; messageId?: string;
             participantId: string; privateMessage: boolean; source?: string; timestamp: number; }
 ) {
 
@@ -595,6 +601,7 @@ function _onConferenceMessageReceived(store: IStore,
     }
     _handleReceivedMessage(store, {
         displayName,
+        isFromServer: fromServer,
         isFromVisitor,
         participantId,
         message,
@@ -720,8 +727,9 @@ const ANNOUNCE_RECEIVED_MESSAGES = false;
  * @returns {void}
  */
 function _handleReceivedMessage({ dispatch, getState }: IStore,
-        { displayName, isFromVisitor, lobbyChat, message, messageId, participantId, privateMessage, source, timestamp }: {
-            displayName?: string; isFromVisitor?: boolean; lobbyChat: boolean; message: string;
+        { displayName, isFromServer, isFromVisitor, lobbyChat, message, messageId, participantId, privateMessage, source,
+            timestamp }: {
+            displayName?: string; isFromServer?: boolean; isFromVisitor?: boolean; lobbyChat: boolean; message: string;
             messageId?: string; participantId: string; privateMessage: boolean; source?: string; timestamp: number; },
         shouldPlaySound = true,
         isReaction = false
@@ -775,6 +783,7 @@ function _handleReceivedMessage({ dispatch, getState }: IStore,
         timestamp: millisecondsTimestamp,
         messageId,
         isReaction,
+        isFromServer: Boolean(isFromServer),
         isFromVisitor,
         isFromGuest: source === 'guest'
     };
