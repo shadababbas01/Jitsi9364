@@ -67,10 +67,24 @@ class UpperTextContainer extends Component {
             underlayColor: 'transparent'
         };
 
+        const pipButtonStyles = {
+            ...styles.titleBarRoundButton,
+            iconStyle: {
+                ...styles.titleBarRoundButton.iconStyle,
+                fontSize: 18
+            },
+            style: {
+                ...styles.titleBarRoundButton.style,
+                borderRadius: 20,
+                height: 40,
+                width: 40
+            }
+        };
+
         return (
             <View style={styles.parentViewStyle}>
                 <View style={styles.pipButtonContainer}>
-                    <PictureInPictureButton styles={styles.pipButton} />
+                    <PictureInPictureButton styles={pipButtonStyles} />
                 </View>
                 <View
                     pointerEvents = 'none'

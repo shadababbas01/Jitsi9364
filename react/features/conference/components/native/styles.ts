@@ -246,23 +246,12 @@ export default {
     },
 
     pipButtonContainer: {
-        '&:not(:empty)': {
-            borderRadius: 3,
-            height: BaseTheme.spacing[7],
-            marginTop: BaseTheme.spacing[1],
-            marginLeft: BaseTheme.spacing[1],
-            zIndex: 1,
-            width: BaseTheme.spacing[7]
-        }
-    },
-
-    pipButton: {
-        iconStyle: {
-            color: 'rgb(238,65,54)',
-            padding: 10,
-            fontSize: TITLE_BAR_BUTTON_SIZE
-        },
-        underlayColor: 'transparent'
+        alignItems: 'center',
+        height: ROUND_BUTTON_SIZE,
+        justifyContent: 'center',
+        marginLeft: BaseTheme.spacing[3],
+        width: ROUND_BUTTON_SIZE,
+        zIndex: 1
     },
 
     titleBarSafeViewColor: {

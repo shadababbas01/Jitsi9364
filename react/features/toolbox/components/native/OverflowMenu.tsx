@@ -25,13 +25,12 @@ import BreakoutRoomsButton
 import { OPEN_CHAT } from '../../../chat/actionTypes';
 import { setFocusedTab } from '../../../chat/actions.any';
 import { ChatTabs } from '../../../chat/constants';
-import { getUnreadCount, getUnreadFilesCount, isChatDisabled } from '../../../chat/functions';
+import { getUnreadCount, isChatDisabled } from '../../../chat/functions';
 import { arePollsDisabled } from '../../../conference/functions.any';
 import { navigate } from '../../../mobile/navigation/components/conference/ConferenceNavigationContainerRef';
 import { screen } from '../../../mobile/navigation/routes';
 import VirtualBackgroundButton
     from '../../../mobile/virtual-background/components/VirtualBackgroundButton';
-import { getUnreadPollCount } from '../../../polls/functions';
 import ReactionMenu from '../../../reactions/components/native/ReactionMenu';
 import { shouldDisplayReactionsButtons } from '../../../reactions/functions.any';
 import S2SV2Button from '../../../s2s-v2/components/native/S2SV2Button';
@@ -258,7 +257,7 @@ const TranslatedLiveCaptionsOverflowButton = translate(connect((state: IReduxSta
 }))(LiveCaptionsOverflowButton));
 const TranslatedInCallMessagesOverflowButton = translate(connect((state: IReduxState) => ({
     _isPollsDisabled: Boolean(arePollsDisabled(state)),
-    _unreadMessageCount: getUnreadCount(state) + getUnreadPollCount(state) + getUnreadFilesCount(state),
+    _unreadMessageCount: getUnreadCount(state),
     visible: Boolean(getFeatureFlag(state, CHAT_ENABLED, true)) && !isChatDisabled(state)
 }))(InCallMessagesOverflowButton));
 

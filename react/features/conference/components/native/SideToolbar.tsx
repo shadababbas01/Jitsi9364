@@ -29,6 +29,8 @@ interface IProps {
     _showS2SV2Button: boolean;
     _toggleCameraButtonEnabled: boolean;
     _visible: boolean;
+    ismessage: boolean;
+    setMessagestate: (state: boolean) => void;
 }
 
 const SideToolbar = (props: IProps) => {
@@ -37,7 +39,9 @@ const SideToolbar = (props: IProps) => {
         _isParticipantsPaneEnabled,
         _showS2SV2Button,
         _toggleCameraButtonEnabled,
-        _visible
+        _visible,
+        ismessage,
+        setMessagestate
     } = props;
     const visibility = useRef(new Animated.Value(_visible ? 1 : 0)).current;
     const raisedHandsCount = useSelector((state: IReduxState) =>
@@ -128,7 +132,10 @@ const SideToolbar = (props: IProps) => {
                 {
                     _audioDeviceButtonEnabled
                     && <View style={sideToolbarButtonWrapper as ViewStyle}>
-                        <ChatButton styles={sideToolbarButton} />
+                        <ChatButton
+                            ismessage = { ismessage }
+                            setMessagestate = { setMessagestate }
+                            styles = { sideToolbarButton } />
                     </View>
                 }
                 {_showS2SV2Button && (

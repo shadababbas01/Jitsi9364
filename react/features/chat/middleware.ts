@@ -79,6 +79,7 @@ import {
     isVisitorChatParticipant
 } from './functions';
 import { INCOMING_MSG_SOUND_FILE } from './sounds';
+import { isUnreadChatMessage } from './unreadMessages';
 import './subscriber';
 
 /**
@@ -108,7 +109,7 @@ function _registerNativeNewMessageListener(store: IStore) {
     }
 
     nativeNewMessageSubscription = DeviceEventEmitter.addListener('newMessage', (data: any = {}) => {
-        const message = typeof data.message === 'string' ? data.message : '';
+        const message = typeof data?.message === 'string' ? data.message : '';
 
         if (!message) {
             return;
@@ -122,10 +123,12 @@ function _registerNativeNewMessageListener(store: IStore) {
 
         store.dispatch(addMessage({
             displayName,
-            hasRead: false,
+            hasRead: data.newMessage === false || data.hasRead === true,
             participantId,
-            messageType: MESSAGE_TYPE_REMOTE,
+            messageType: data.messageType ?? MESSAGE_TYPE_REMOTE,
             message,
+            isFromServer: data.isFromServer,
+            isReaction: data.isReaction,
             privateMessage: Boolean(data.privateMessage),
             lobbyChat: false,
             recipient: displayName,
@@ -154,19 +157,18 @@ MiddlewareRegistry.register(store => next => action => {
     let isOpen, unreadCount;
 
     switch (action.type) {
-    case ADD_MESSAGE:
-        unreadCount = getUnreadCount(getState());
-        if (action.isReaction) {
-            action.hasRead = false;
-        } else {
-            unreadCount = action.hasRead ? 0 : unreadCount + 1;
-        }
-        isOpen = getState()['features/chat'].isOpen;
+    case ADD_MESSAGE: {
+        const state = getState();
+
+        isOpen = state['features/chat'].isOpen;
+        action.hasRead = Boolean(action.hasRead || (isOpen && getFocusedTab(state) === ChatTabs.CHAT));
+        unreadCount = getUnreadCount(state) + (isUnreadChatMessage(action) ? 1 : 0);
 
         if (typeof APP !== 'undefined') {
             APP.API.notifyChatUpdated(unreadCount, isOpen);
         }
         break;
+    }
 
     case APP_WILL_MOUNT:
         dispatch(
@@ -763,7 +765,7 @@ function _handleReceivedMessage({ dispatch, getState }: IStore,
         _displayName = getParticipantDisplayName(state, participantId);
     }
 
-    const hasRead = participant?.local || isChatOpen;
+    const hasRead = participant?.local || (isChatOpen && getFocusedTab(state) === ChatTabs.CHAT);
     const timestampToDate = timestamp ? new Date(timestamp) : new Date();
     const millisecondsTimestamp = timestampToDate.getTime();
 

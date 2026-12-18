@@ -181,7 +181,8 @@ class LargeVideo extends PureComponent<IProps, IState> {
         // use a custom hook to update local track streaming status.
         const { _videoTrack, dispatch } = this.props;
 
-        if (prevProps._videoTrack?.jitsiTrack?.getSourceName() !== _videoTrack?.jitsiTrack?.getSourceName()) {
+        // A replacement track can reuse the same source name, or arrive before its name is known.
+        if (prevProps._videoTrack?.jitsiTrack !== _videoTrack?.jitsiTrack) {
             if (prevProps._videoTrack && !prevProps._videoTrack.local) {
                 prevProps._videoTrack.jitsiTrack.off(JitsiTrackEvents.TRACK_STREAMING_STATUS_CHANGED,
                     this.handleTrackStreamingStatusChanged);

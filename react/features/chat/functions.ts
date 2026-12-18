@@ -100,38 +100,7 @@ export function replaceNonUnicodeEmojis(message: string): string {
  * @returns {number} The number of unread messages.
  */
 export function getUnreadCount(state: IReduxState) {
-    const { lastReadMessage, messages } = state['features/chat'];
-    const messagesCount = messages.length;
-
-    if (!messagesCount) {
-        return 0;
-    }
-
-    let reactionMessages = 0;
-    let lastReadIndex: number;
-
-    if (navigator.product === 'ReactNative') {
-        // React native stores the messages in a reversed order.
-        lastReadIndex = messages.indexOf(<IMessage>lastReadMessage);
-
-        for (let i = 0; i < lastReadIndex; i++) {
-            if (messages[i].isReaction) {
-                reactionMessages++;
-            }
-        }
-
-        return lastReadIndex - reactionMessages;
-    }
-
-    lastReadIndex = messages.lastIndexOf(<IMessage>lastReadMessage);
-
-    for (let i = lastReadIndex + 1; i < messagesCount; i++) {
-        if (messages[i].isReaction) {
-            reactionMessages++;
-        }
-    }
-
-    return messagesCount - (lastReadIndex + 1) - reactionMessages;
+    return state['features/chat'].unreadMessagesCount;
 }
 
 /**

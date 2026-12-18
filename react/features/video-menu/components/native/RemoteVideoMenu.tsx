@@ -17,12 +17,10 @@ import {
     getParticipantById,
     getParticipantDisplayName,
     hasRaisedHand,
-    isLocalParticipantModerator,
-    isPrivateChatEnabled
+    isLocalParticipantModerator
 } from '../../../base/participants/functions';
 import { getBreakoutRooms, getCurrentRoomId, isInBreakoutRoom } from '../../../breakout-rooms/functions';
 import { IRoom } from '../../../breakout-rooms/types';
-import PrivateMessageButton from '../../../chat/components/native/PrivateMessageButton';
 import HearOriginalVoiceButton from '../../../live-translation/components/native/HearOriginalVoiceButton';
 
 import AskUnmuteButton from './AskUnmuteButton';
@@ -67,11 +65,6 @@ interface IProps {
      * Whether or not to display the remote mute buttons.
      */
     _disableRemoteMute: boolean;
-
-    /**
-     * Whether or not to display the send private message button.
-     */
-    _enablePrivateChat: boolean;
 
     /**
      * Whether or not the current room is a breakout room.
@@ -155,7 +148,6 @@ class RemoteVideoMenu extends PureComponent<IProps> {
             _disableKick,
             _disableRemoteMute,
             _disableGrantModerator,
-            _enablePrivateChat,
             _isBreakoutRoom,
             _isParticipantAvailable,
             _isParticipantSilent,
@@ -195,7 +187,6 @@ class RemoteVideoMenu extends PureComponent<IProps> {
                 { !_disableGrantModerator && !_isBreakoutRoom && <GrantModeratorButton { ...buttonProps } /> }
                 <PinButton { ...buttonProps } />
                 { _showDemote && <DemoteToVisitorButton { ...buttonProps } /> }
-                { _enablePrivateChat && <PrivateMessageButton { ...buttonProps } /> }
                 <ConnectionStatusButton { ...connectionStatusButtonProps } />
                 {_moderator && _rooms.length > 1 && <>
                     {/* @ts-ignore */}
@@ -277,7 +268,6 @@ function _mapStateToProps(state: IReduxState, ownProps: any) {
         _currentRoomId,
         _disableKick: Boolean(shouldDisableKick),
         _disableRemoteMute: Boolean(disableRemoteMute),
-        _enablePrivateChat: isPrivateChatEnabled(participant, state),
         _isBreakoutRoom,
         _isParticipantAvailable: Boolean(participant),
         _isParticipantSilent: Boolean(participant?.isSilent),

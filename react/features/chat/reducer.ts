@@ -27,6 +27,7 @@ import {
 } from './actionTypes';
 import { CHAT_SIZE, ChatTabs } from './constants';
 import { IMessage } from './types';
+import { isUnreadChatMessage } from './unreadMessages';
 
 const DEFAULT_STATE = {
     groupChatWithPermissions: false,
@@ -82,11 +83,14 @@ export interface IChatState {
 ReducerRegistry.register<IChatState>('features/chat', (state = DEFAULT_STATE, action): IChatState => {
     switch (action.type) {
     case ADD_MESSAGE: {
+        const isReadingChat = state.isOpen && (state.focusedTab ?? ChatTabs.CHAT) === ChatTabs.CHAT;
+        const hasRead = Boolean(action.hasRead || isReadingChat);
         const newMessage: IMessage = {
             displayName: action.displayName,
             error: action.error,
             fileMetadata: action.fileMetadata,
             isFromGuest: Boolean(action.isFromGuest),
+            isFromServer: Boolean(action.isFromServer),
             isFromVisitor: Boolean(action.isFromVisitor),
             participantId: action.participantId,
             isReaction: action.isReaction,
@@ -116,7 +120,7 @@ ReducerRegistry.register<IChatState>('features/chat', (state = DEFAULT_STATE, ac
             ...state,
             lastReadMessage:
                 action.hasRead ? newMessage : state.lastReadMessage,
-            unreadMessagesCount: state.focusedTab !== ChatTabs.CHAT ? state.unreadMessagesCount + 1 : state.unreadMessagesCount,
+            unreadMessagesCount: state.unreadMessagesCount + (isUnreadChatMessage({ ...newMessage, hasRead }) ? 1 : 0),
             messages
         };
     }
@@ -158,7 +162,8 @@ ReducerRegistry.register<IChatState>('features/chat', (state = DEFAULT_STATE, ac
         return {
             ...state,
             lastReadMessage: undefined,
-            messages: []
+            messages: [],
+            unreadMessagesCount: 0
         };
 
     case EDIT_MESSAGE: {
@@ -195,6 +200,7 @@ ReducerRegistry.register<IChatState>('features/chat', (state = DEFAULT_STATE, ac
         return {
             ...state,
             isOpen: true,
+            unreadMessagesCount: (state.focusedTab ?? ChatTabs.CHAT) === ChatTabs.CHAT ? 0 : state.unreadMessagesCount,
             privateMessageRecipient: action.participant
         };
 

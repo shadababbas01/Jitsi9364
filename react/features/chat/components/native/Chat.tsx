@@ -9,7 +9,8 @@ import JitsiScreen from '../../../base/modal/components/JitsiScreen';
 import { StyleType } from '../../../base/styles/functions.native';
 import { TabBarLabelCounter } from '../../../mobile/navigation/components/TabBarLabelCounter';
 import { pollsStyles } from '../../../polls/components/native/styles';
-import { closeChat, sendMessage } from '../../actions.native';
+import { OPEN_CHAT } from '../../actionTypes';
+import { closeChat, sendMessage, setFocusedTab } from '../../actions.native';
 import { ChatTabs } from '../../constants';
 import { IChatProps as AbstractProps } from '../../types';
 
@@ -129,6 +130,17 @@ export default translate(connect(_mapStateToProps)((props: IProps) => {
     const activeUnreadMessagesNr = !isChatTabFocused && _unreadMessagesCount > 0;
 
     useEffect(() => {
+        if (isFocused) {
+            dispatch(setFocusedTab(ChatTabs.CHAT));
+            dispatch({ type: OPEN_CHAT });
+
+            return () => {
+                dispatch(closeChat());
+            };
+        }
+    }, [ dispatch, isFocused ]);
+
+    useEffect(() => {
         navigation?.setOptions({
             tabBarLabel: () => (
                 <TabBarLabelCounter
@@ -138,11 +150,7 @@ export default translate(connect(_mapStateToProps)((props: IProps) => {
                     unreadCount = { _unreadMessagesCount } />
             )
         });
-
-        return () => {
-            isFocused && dispatch(closeChat());
-        };
-    }, [ isFocused, _unreadMessagesCount ]);
+    }, [ activeUnreadMessagesNr, isFocused, _unreadMessagesCount, navigation, t ]);
 
     const [ dictating, setDictating ] = useState(false);
     const callContext = useMemo(() => ({

@@ -40,6 +40,8 @@ import { getHideSelfView } from '../../../base/settings/functions.any';
 import { StyleType } from '../../../base/styles/functions.any';
 import TestConnectionInfo from '../../../base/testing/components/TestConnectionInfo';
 import { isCalendarEnabled } from '../../../calendar-sync/functions.native';
+import TranscriptionConsentDialog from '../../../chat/components/native/TranscriptionConsentDialog';
+import { getNativeChatUnreadStatus } from '../../../chat/unreadMessages';
 import BrandingImageBackground from '../../../dynamic-branding/components/native/BrandingImageBackground';
 import Filmstrip from '../../../filmstrip/components/native/Filmstrip';
 import FloatingLocalThumbnail from '../../../filmstrip/components/native/FloatingLocalThumbnail';
@@ -88,7 +90,6 @@ import SideToolbar from './SideToolbar';
 import TitleBar from './TitleBar';
 // @ts-ignore
 import UpperTextContainer from './UpperTextContainer';
-import TranscriptionConsentDialog from '../../../chat/components/native/TranscriptionConsentDialog';
 import { EXPANDED_LABEL_TIMEOUT } from './constants';
 import styles from './styles';
 
@@ -152,11 +153,6 @@ interface IProps extends AbstractProps {
      * Whether a non-screenshare remote participant has joined.
      */
     _hasConnectedRemoteParticipant: boolean;
-
-    /**
-     * Whether the Melp chat panel is currently open.
-     */
-    _isMelpChatOpen: boolean;
 
     /**
      * Whether app is currently in native PiP mode.
@@ -288,7 +284,6 @@ type State = {
     customToolboxHeight?: number;
     inCallMessage: boolean;
     interval: number;
-    newMessageAvailable: boolean;
     showAttendees: boolean;
     speakerOn: boolean;
 };
@@ -306,7 +301,6 @@ class Conference extends AbstractConference<IProps, State> {
      * Initializes hardwareBackPress subscription.
      */
     _hardwareBackPressSubscription: any;
-    _inCallMessageSubscription: any;
     _connectionStatusSubscription: any;
     _pipModeSubscription: any;
     _startTimerSubscription: any;
@@ -334,7 +328,6 @@ class Conference extends AbstractConference<IProps, State> {
             customToolboxHeight: hp('32%'),
             inCallMessage: false,
             interval: 0,
-            newMessageAvailable: false,
             showAttendees: false,
             speakerOn: false,
             visibleExpandedLabel: undefined
@@ -395,16 +388,14 @@ class Conference extends AbstractConference<IProps, State> {
         }
     }
 
-    _setInCallMessage = (data: any) => {
-        const hasNewMessage = typeof data === 'object' ? Boolean(data?.newMessage) : Boolean(data);
-
-        this.setState({ inCallMessage: hasNewMessage, newMessageAvailable: hasNewMessage });
-    };
-
-    _newMessage = (data: any) => {
-        const hasNewMessage = typeof data === 'object' ? Boolean(data?.newMessage) : Boolean(data);
-
-        this.setState({ inCallMessage: hasNewMessage, newMessageAvailable: hasNewMessage });
+    /**
+     * Updates the unread status shared by the audio and video call toolbars.
+     *
+     * @param {unknown} data - The native chat event.
+     * @returns {void}
+     */
+    _setInCallMessage = (data: unknown) => {
+        this.setState({ inCallMessage: getNativeChatUnreadStatus(data) });
     };
 
     showAttendees() {
@@ -487,8 +478,6 @@ class Conference extends AbstractConference<IProps, State> {
                 : DeviceEventEmitter;
 
         this.props.dispatch(updateSettings({
-            hasInCallMessage: false,
-            isMelpChatOpen: false,
             isNativePipMode: false,
             nativeCallStatus: ''
         } as any));
@@ -509,12 +498,6 @@ class Conference extends AbstractConference<IProps, State> {
                     this.props.dispatch(setConnectionStatus('clear'));
                 }
             });
-        this._inCallMessageSubscription = connectionStatusEmitter.addListener(
-            'setInCallMessage', () => {
-                if (!this.props._isMelpChatOpen) {
-                    this.props.dispatch(updateSettings({ hasInCallMessage: true } as any));
-                }
-            });
         this._pipModeSubscription = connectionStatusEmitter.addListener(
             'pictureInPictureModeChanged', (event: { isInPictureInPictureMode?: boolean; } | boolean) => {
                 const isInPictureInPictureMode
@@ -527,7 +510,7 @@ class Conference extends AbstractConference<IProps, State> {
         this._startTimerSubscription = connectionStatusEmitter.addListener('startTimer', this._startTimer);
         this._stopTimerSubscription = connectionStatusEmitter.addListener('stopTimer', this._stopTimer);
         this._viewCallDataSubscription = connectionStatusEmitter.addListener('viewcalldata', this.showAttendees);
-        this._newMessageSubscription = connectionStatusEmitter.addListener('newMessage', this._newMessage);
+        this._newMessageSubscription = connectionStatusEmitter.addListener('newMessage', this._setInCallMessage);
 
         if (AudioMode?.getSpeakerState) {
             AudioMode.getSpeakerState().then((speakerOn: boolean) => {
@@ -588,7 +571,6 @@ class Conference extends AbstractConference<IProps, State> {
     override componentWillUnmount() {
         // Tear handling any hardware button presses for back navigation down.
         this._hardwareBackPressSubscription?.remove();
-        this._inCallMessageSubscription?.remove();
         this._connectionStatusSubscription?.remove();
         this._pipModeSubscription?.remove();
         this._stopTimer();
@@ -598,9 +580,7 @@ class Conference extends AbstractConference<IProps, State> {
         this._newMessageSubscription?.remove?.();
         this.props.dispatch(updateSettings({
             callingType: undefined,
-            hasInCallMessage: false,
             isIncomingCall: false,
-            isMelpChatOpen: false,
             isNativePipMode: false,
             nativeCallStatus: '',
             nativeHoldEnabled: false,
@@ -899,7 +879,9 @@ class Conference extends AbstractConference<IProps, State> {
                     style={styles.toolboxAndFilmstripContainer as ViewStyle}>
 
                     <Captions onPress={this._onClick} />
-                    <SideToolbar />
+                    <SideToolbar
+                        ismessage = { this.state.inCallMessage }
+                        setMessagestate = { this._setMessagestate } />
 
                     {!_shouldDisplayTileView && <LonelyMeetingExperience />}
                 </View>
@@ -1109,7 +1091,6 @@ function _mapStateToProps(state: IReduxState, _ownProps: any) {
         _disableSelfView: getHideSelfView(state),
         _filmstripVisible: isFilmstripVisible(state),
         _hasConnectedRemoteParticipant: hasConnectedRemoteParticipant,
-        _isMelpChatOpen: Boolean(settings?.isMelpChatOpen),
         _isNativePipMode: Boolean(settings?.isNativePipMode),
         _isParticipantsPaneOpen: isOpen,
         _isS2SV2Active: isS2SV2Active(state),
