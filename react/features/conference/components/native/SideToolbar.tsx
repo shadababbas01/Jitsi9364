@@ -8,24 +8,32 @@ import {
     TOGGLE_CAMERA_BUTTON_ENABLED
 } from '../../../base/flags/constants';
 import { getFeatureFlag } from '../../../base/flags/functions';
-import { getParticipantCountForDisplay } from '../../../base/participants/functions';
+import {
+    getParticipantCount,
+    getParticipantCountForDisplay,
+    isLocalParticipantModerator
+} from '../../../base/participants/functions';
 import { ASPECT_RATIO_WIDE } from '../../../base/responsive-ui/constants';
+import ChatButton from '../../../chat/components/native/ChatButton';
 import ParticipantsPaneButton from '../../../participants-pane/components/native/ParticipantsPaneButton';
 import { isParticipantsPaneEnabled } from '../../../participants-pane/functions';
+import PollsButton from '../../../polls/components/native/PollsButton';
 import S2SV2PanelButton from '../../../s2s-v2/components/native/S2SV2PanelButton';
 import { MAX_S2S_V2_PARTICIPANTS } from '../../../s2s-v2/constants';
 import { isS2SV2Active } from '../../../s2s-v2/functions';
 import ToggleCameraButton from '../../../toolbox/components/native/ToggleCameraButton';
 import RaiseHandButton from '../../../toolbox/components/native/RaiseHandButton';
 import { isToolboxVisible } from '../../../toolbox/functions.native';
-import { getParticipantCount, isLocalParticipantModerator } from '../../../base/participants/functions';
+import { isWorkshopVisitor } from '../../../webinar/functions';
+import { arePollsDisabled } from '../../functions.any';
 
-import styles from './styles';
-import ChatButton from '../../../chat/components/native/ChatButton';
+import styles, { SIDE_TOOLBAR_TOP_LANDSCAPE } from './styles';
 
 interface IProps {
     _audioDeviceButtonEnabled: boolean;
     _isParticipantsPaneEnabled: boolean;
+    _isPollsEnabled?: boolean;
+    _isWebinarViewer?: boolean;
     _showS2SV2Button: boolean;
     _toggleCameraButtonEnabled: boolean;
     _visible: boolean;
@@ -37,6 +45,8 @@ const SideToolbar = (props: IProps) => {
     const {
         _audioDeviceButtonEnabled,
         _isParticipantsPaneEnabled,
+        _isPollsEnabled,
+        _isWebinarViewer,
         _showS2SV2Button,
         _toggleCameraButtonEnabled,
         _visible,
@@ -44,9 +54,13 @@ const SideToolbar = (props: IProps) => {
         setMessagestate
     } = props;
     const visibility = useRef(new Animated.Value(_visible ? 1 : 0)).current;
-    const raisedHandsCount = useSelector((state: IReduxState) =>
+    const roomRaisedHandsCount = useSelector((state: IReduxState) =>
         (state['features/base/participants'].raisedHandsQueue || []).length);
-    const showRaisedHandsCount = raisedHandsCount > 0;
+
+    // A webinar viewer raises their hand from the bottom toolbar, and the room's count would reveal the rest of the
+    // audience, so the badge is for presenters only.
+    const raisedHandsCount = _isWebinarViewer ? 0 : roomRaisedHandsCount;
+    const showRaisedHandsCount = raisedHandsCount > 0 && !_isWebinarViewer;
     const participantsCount = useSelector(getParticipantCountForDisplay);
     const showParticipantsCount = participantsCount > 0;
 
@@ -115,7 +129,7 @@ const SideToolbar = (props: IProps) => {
     return (
         <Animated.View
             pointerEvents={_visible ? 'box-none' : 'none'}
-            style={[styles.sideToolbar, isLandscape && { top: 12, right: 8 }, animatedStyle] as ViewStyle[]}>
+            style = { [ styles.sideToolbar, isLandscape && { top: SIDE_TOOLBAR_TOP_LANDSCAPE, right: 8 }, animatedStyle ] as ViewStyle[] }>
             <View style={styles.sideToolbarStack as ViewStyle}>
                 {
                     _isParticipantsPaneEnabled
@@ -136,6 +150,13 @@ const SideToolbar = (props: IProps) => {
                             ismessage = { ismessage }
                             setMessagestate = { setMessagestate }
                             styles = { sideToolbarButton } />
+                    </View>
+                }
+                {
+                    // Polls for webinar viewers, with a red dot while a received poll is unread.
+                    _isPollsEnabled
+                    && <View style = { sideToolbarButtonWrapper as ViewStyle }>
+                        <PollsButton styles = { sideToolbarButton } />
                     </View>
                 }
                 {_showS2SV2Button && (
@@ -168,10 +189,17 @@ const SideToolbar = (props: IProps) => {
 function _mapStateToProps(state: IReduxState) {
     return {
         _audioDeviceButtonEnabled: getFeatureFlag(state, AUDIO_DEVICE_BUTTON_ENABLED, true),
-        _isParticipantsPaneEnabled: isParticipantsPaneEnabled(state),
+        // A webinar viewer has no camera, no participants pane and no translated session controls.
+        // A webinar viewer sees the participant count beside the call name instead. Presenters keep this button.
+        _isParticipantsPaneEnabled: isParticipantsPaneEnabled(state) && !isWorkshopVisitor(state),
         _showS2SV2Button: getParticipantCount(state) <= MAX_S2S_V2_PARTICIPANTS
-            && (isS2SV2Active(state) || isLocalParticipantModerator(state)),
-        _toggleCameraButtonEnabled: getFeatureFlag(state, TOGGLE_CAMERA_BUTTON_ENABLED, true),
+            && (isS2SV2Active(state) || isLocalParticipantModerator(state))
+            && !isWorkshopVisitor(state),
+        // Polls in the side toolbar are for webinar viewers.
+        _isPollsEnabled: !arePollsDisabled(state) && isWorkshopVisitor(state),
+        _isWebinarViewer: isWorkshopVisitor(state),
+        _toggleCameraButtonEnabled: getFeatureFlag(state, TOGGLE_CAMERA_BUTTON_ENABLED, true)
+            && !isWorkshopVisitor(state),
         _visible: isToolboxVisible(state)
     };
 }

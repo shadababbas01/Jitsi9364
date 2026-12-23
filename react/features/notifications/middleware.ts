@@ -16,6 +16,7 @@ import {
 import MiddlewareRegistry from '../base/redux/MiddlewareRegistry';
 import StateListenerRegistry from '../base/redux/StateListenerRegistry';
 import { PARTICIPANTS_PANE_OPEN } from '../participants-pane/actionTypes';
+import { isWorkshopWebinarEnabled } from '../webinar/functions';
 
 import {
     CLEAR_NOTIFICATIONS,
@@ -177,7 +178,8 @@ MiddlewareRegistry.register(store => next => action => {
         const oldParticipant = getParticipantById(state, id);
         const oldRole = oldParticipant?.role;
 
-        if (oldRole && oldRole !== role && role === PARTICIPANT_ROLE.MODERATOR) {
+        // A webinar shows its own "You are now a presenter" notice instead.
+        if (oldRole && oldRole !== role && role === PARTICIPANT_ROLE.MODERATOR && !isWorkshopWebinarEnabled(state)) {
 
             store.dispatch(showNotification({
                 titleKey: 'notify.moderator'

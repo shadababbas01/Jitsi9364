@@ -54,6 +54,7 @@ import VoiceTranslationAutoOpen
 import VoiceTranslationPanel
 // @ts-ignore
     from '../../../../../voice-translation/components/native/VoiceTranslationPanel';
+import ManageVisitorsScreen from '../../../../../webinar/components/native/ManageVisitorsScreen';
 import Whiteboard from '../../../../../whiteboard/components/native/Whiteboard';
 import VirtualBackgroundScreen from '../../../../virtual-background/components/VirtualBackgroundScreen';
 // @ts-ignore
@@ -100,19 +101,6 @@ const ConferenceNavigationContainer = () => {
     const isPollsDisabled = useSelector(arePollsDisabled);
     const { t } = useTranslation();
 
-    let ChatScreen;
-    let chatScreenName;
-
-    if (isPollsDisabled) {
-        ChatScreen = Chat;
-        chatScreenName = screen.conference.chat;
-    } else {
-        ChatScreen = ChatNavigator;
-        chatScreenName = screen.conference.chatTabs.main;
-    }
-
-    const chatTitle = isPollsDisabled ? t('chat.title') : t('chat.tabs.polls');
-
     return (
         <>
             <NativePiperTTSProvider>
@@ -128,19 +116,38 @@ const ConferenceNavigationContainer = () => {
                             component = { Conference }
                             name = { screen.conference.main }
                             options = { conferenceScreenOptions } />
+                        {/* The in-call chat, opened by the message button and by private messages. */}
                         <ConferenceStack.Screen
-                            component = { ChatScreen }
-                            name = { chatScreenName }
+                            component = { Chat }
+                            name = { screen.conference.chat }
                             options = {{
                                 ...chatScreenOptions,
-                                title: chatTitle
+                                title: t('chat.title')
                             }} />
+                        {/* Polls, a screen of its own with a name distinct from the chat's. */}
+                        {
+                            !isPollsDisabled
+                            && <ConferenceStack.Screen
+                                component = { ChatNavigator }
+                                name = { screen.conference.chatTabs.main }
+                                options = {{
+                                    ...chatScreenOptions,
+                                    title: t('chat.tabs.polls')
+                                }} />
+                        }
                         <ConferenceStack.Screen
                             component = { ParticipantsPane }
                             name = { screen.conference.participants }
                             options = {{
                                 ...participantsScreenOptions,
                                 title: t('participantsPane.title')
+                            }} />
+                        <ConferenceStack.Screen
+                            component = { ManageVisitorsScreen }
+                            name = { screen.conference.audience }
+                            options = {{
+                                ...participantsScreenOptions,
+                                title: t('webinar.manageVisitorsTitle')
                             }} />
                         <ConferenceStack.Screen
                             component = { SecurityDialog }

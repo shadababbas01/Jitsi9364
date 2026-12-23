@@ -35,15 +35,31 @@ export function isCaptionTtsEnabled(state: IReduxState): boolean {
 }
 
 /**
+ * Whether the local participant is a webinar viewer. Read from the state directly, as features/webinar does.
+ *
+ * @param {IReduxState} state - The redux state.
+ * @returns {boolean}
+ */
+export function isChatTtsWebinarViewer(state: IReduxState): boolean {
+    return Boolean(
+        state['features/visitors']?.iAmVisitor
+        && state['features/base/config']?.enableWebinar
+        && state['features/base/jwt']?.isWorkshop === true
+    );
+}
+
+/**
  * Returns whether chat messages coming from other participants are read aloud as they arrive. On by default: the point
  * of the feature is that a message is heard without having to open the chat, so it has to be opted out of rather than
- * into.
+ * into. A webinar viewer is the exception: for them it is off unless they turn it on.
  *
  * @param {IReduxState} state - The redux state.
  * @returns {boolean}
  */
 export function isChatTtsEnabled(state: IReduxState): boolean {
-    return state['features/base/settings'].readChatAloud !== false;
+    const settings = state['features/base/settings'];
+
+    return isChatTtsWebinarViewer(state) ? settings.readChatAloudEnabled === true : settings.readChatAloud !== false;
 }
 
 /**

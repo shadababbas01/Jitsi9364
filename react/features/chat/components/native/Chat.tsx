@@ -18,8 +18,16 @@ import ChatCallFooter from './ChatCallConsole';
 import { ChatCallContext } from './ChatCallContext';
 import ChatCallStage from './ChatCallStage';
 import ChatCallStatusStrip from './ChatCallStatusStrip';
+import ChatInputBar from './ChatInputBar';
+import MessageContainer from './MessageContainer';
+import MessageRecipient from './MessageRecipient';
 
 interface IProps extends AbstractProps {
+
+    /**
+     * Whether the local participant is a webinar viewer, who gets the stock Jitsi chat.
+     */
+    _isWebinarViewer: boolean;
 
     /**
      * The number of unread messages.
@@ -55,6 +63,7 @@ class Chat extends Component<IProps> {
         // Bind event handlers so they are only bound once per instance.
         this._onSendMessage = this._onSendMessage.bind(this);
         this._renderFooter = this._renderFooter.bind(this);
+        this._renderStockFooter = this._renderStockFooter.bind(this);
     }
 
     /**
@@ -63,6 +72,10 @@ class Chat extends Component<IProps> {
      * @inheritdoc
      */
     override render() {
+        if (this.props._isWebinarViewer) {
+            return this._renderStockChat();
+        }
+
         return (
             <JitsiScreen
                 disableForcedKeyboardDismiss = { true }
@@ -74,6 +87,40 @@ class Chat extends Component<IProps> {
                 <ChatCallStage />
             </JitsiScreen>
         );
+    }
+
+    /**
+     * Renders the chat as stock Jitsi has it: the messages, the private message recipient and the input bar. A webinar
+     * viewer gets this rather than the call console, which dictates and reads messages aloud.
+     *
+     * @private
+     * @returns {React$Element<*>}
+     */
+    _renderStockChat() {
+        const privateMessageRecipient = this.props.route?.params?.privateMessageRecipient;
+
+        return (
+            <JitsiScreen
+                disableForcedKeyboardDismiss = { true }
+                footerComponent = { this._renderStockFooter }
+                hasBottomTextInput = { true }
+                hasExtraHeaderHeight = { true }
+                style = { pollsStyles.pollPaneContainer as StyleType }>
+                {/* @ts-ignore */}
+                <MessageContainer messages = { this.props._messages } />
+                <MessageRecipient privateMessageRecipient = { privateMessageRecipient } />
+            </JitsiScreen>
+        );
+    }
+
+    /**
+     * Renders the stock Jitsi input bar.
+     *
+     * @private
+     * @returns {React$Element<*>}
+     */
+    _renderStockFooter() {
+        return <ChatInputBar onSend = { this._onSendMessage } />;
     }
 
     /**
@@ -115,6 +162,11 @@ function _mapStateToProps(state: IReduxState, _ownProps: any) {
     const { messages, unreadMessagesCount } = state['features/chat'];
 
     return {
+        _isWebinarViewer: Boolean(
+            state['features/visitors']?.iAmVisitor
+            && state['features/base/config']?.enableWebinar
+            && state['features/base/jwt']?.isWorkshop === true
+        ),
         _messages: messages,
         _unreadMessagesCount: unreadMessagesCount
     };

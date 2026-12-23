@@ -9,6 +9,7 @@ import {
     CLEAR_VISITOR_PROMOTION_REQUEST,
     I_AM_VISITOR_MODE,
     SET_IN_VISITORS_QUEUE,
+    SET_IS_DEMOTING_TO_VIEWER,
     SET_VISITORS_SUPPORTED,
     SET_VISITOR_DEMOTE_ACTOR,
     SUBSCRIBE_VISITORS_LIST,
@@ -18,6 +19,22 @@ import {
 } from './actionTypes';
 import logger from './logger';
 import { IPromotionRequest } from './types';
+
+/**
+ * Marks whether the local participant is being moved back to viewer.
+ *
+ * @param {boolean} value - Whether the move is in progress.
+ * @returns {{
+ *     type: SET_IS_DEMOTING_TO_VIEWER,
+ *     value: boolean
+ * }}
+ */
+export function setIsDemotingToViewer(value: boolean) {
+    return {
+        type: SET_IS_DEMOTING_TO_VIEWER,
+        value
+    };
+}
 
 /**
  * Action used to admit multiple participants in the conference.

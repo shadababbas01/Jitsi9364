@@ -97,6 +97,11 @@ export interface IGetVisibleNativeButtonsParams {
     iAmVisitor: boolean;
     mainToolbarButtonsThresholds: IMainToolbarButtonThresholds;
     toolbarButtons: string[];
+
+    /**
+     * The buttons a visitor may use, see {@code getVisitorModeButtons}.
+     */
+    visitorButtons: string[];
 }
 
 export interface IGetVisibleButtonsParams {

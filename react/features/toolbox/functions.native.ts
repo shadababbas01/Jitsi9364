@@ -8,7 +8,7 @@ import { toState } from '../base/redux/functions';
 import { isLocalVideoTrackDesktop } from '../base/tracks/functions.native';
 import { isLiveTranslationActive } from '../live-translation/functions.any';
 
-import { MAIN_TOOLBAR_BUTTONS_PRIORITY, VISITORS_MODE_BUTTONS } from './constants';
+import { MAIN_TOOLBAR_BUTTONS_PRIORITY } from './constants';
 import { isButtonEnabled } from './functions.any';
 import { IGetVisibleNativeButtonsParams, IToolboxNativeButton } from './types';
 
@@ -75,13 +75,20 @@ export function isVideoMuteButtonDisabled(state: IReduxState) {
  * @returns {Object} - The visible buttons arrays .
  */
 export function getVisibleNativeButtons(
-        { allButtons, clientWidth, iAmVisitor, mainToolbarButtonsThresholds, toolbarButtons }: IGetVisibleNativeButtonsParams) {
+        {
+            allButtons,
+            clientWidth,
+            iAmVisitor,
+            mainToolbarButtonsThresholds,
+            toolbarButtons,
+            visitorButtons
+        }: IGetVisibleNativeButtonsParams) {
     let filteredButtons = Object.keys(allButtons).filter(key =>
         typeof key !== 'undefined' // filter invalid buttons that may be coming from config.mainToolbarButtons override
         && isButtonEnabled(key, toolbarButtons));
 
     if (iAmVisitor) {
-        filteredButtons = VISITORS_MODE_BUTTONS.filter(button => filteredButtons.indexOf(button) > -1);
+        filteredButtons = visitorButtons.filter(button => filteredButtons.indexOf(button) > -1);
     }
 
     const { order } = mainToolbarButtonsThresholds.find(({ width }) => clientWidth > width)

@@ -6,6 +6,7 @@ import { getFeatureFlag } from '../base/flags/functions';
 import { getLocalParticipant } from '../base/participants/functions';
 import { extractFqnFromPath } from '../dynamic-branding/functions.any';
 import { iAmVisitor } from '../visitors/functions';
+import { isWorkshopWebinarEnabled } from '../webinar/functions';
 
 import { IReactionEmojiProps, REACTIONS, ReactionThreshold, SOUNDS_THRESHOLDS } from './constants';
 import logger from './logger';
@@ -170,5 +171,6 @@ export function isReactionsEnabled(state: IReduxState): boolean {
  * @returns {boolean}
  */
 export function shouldDisplayReactionsButtons(state: IReduxState): boolean {
-    return isReactionsEnabled(state) && !iAmVisitor(state);
+    // Webinar viewers share the presenters' room, so their reactions reach everyone like a participant's.
+    return isReactionsEnabled(state) && (!iAmVisitor(state) || isWorkshopWebinarEnabled(state));
 }

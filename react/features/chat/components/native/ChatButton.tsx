@@ -7,9 +7,16 @@ import { getFeatureFlag } from '../../../base/flags/functions';
 import { translate } from '../../../base/i18n/functions';
 import { IconMessage, IconMessageDot } from '../../../base/icons/svg';
 import AbstractButton, { IProps as AbstractButtonProps } from '../../../base/toolbox/components/AbstractButton';
+import { navigate } from '../../../mobile/navigation/components/conference/ConferenceNavigationContainerRef';
+import { screen } from '../../../mobile/navigation/routes';
 import { isChatDisabled } from '../../functions';
 
 interface IProps extends AbstractButtonProps {
+
+    /**
+     * Whether the local participant is a webinar viewer, who opens the meeting's own chat.
+     */
+    _isWebinarViewer?: boolean;
 
     /**
      * Unread state received from the conference's native newMessage event.
@@ -39,6 +46,14 @@ class ChatButton extends AbstractButton<IProps> {
      */
     override _handleClick() {
         this.props.setMessagestate?.(false);
+
+        // A webinar viewer opens the meeting's own chat; everybody else the host app's conversation screen.
+        if (this.props._isWebinarViewer) {
+            navigate(screen.conference.chat);
+
+            return;
+        }
+
         NativeModules.NativeCallsNew.OpenChat();
     }
 
@@ -65,8 +80,24 @@ function _mapStateToProps(state: IReduxState, ownProps: any) {
     const { visible = enabled } = ownProps;
 
     return {
+        _isWebinarViewer: _isWebinarViewer(state),
         visible
     };
+}
+
+/**
+ * Whether the local participant is a webinar viewer. Read from the state directly, as features/webinar does, so that
+ * this button keeps its few dependencies.
+ *
+ * @param {IReduxState} state - The Redux state.
+ * @returns {boolean}
+ */
+function _isWebinarViewer(state: IReduxState): boolean {
+    return Boolean(
+        state['features/visitors']?.iAmVisitor
+        && state['features/base/config']?.enableWebinar
+        && state['features/base/jwt']?.isWorkshop === true
+    );
 }
 
 export default translate(connect(_mapStateToProps)(ChatButton));

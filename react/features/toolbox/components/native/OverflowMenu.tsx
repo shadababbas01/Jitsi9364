@@ -8,7 +8,7 @@ import {
     View,
     ViewStyle
 } from 'react-native';
-import { connect, useSelector } from 'react-redux';
+import { connect, shallowEqual, useSelector } from 'react-redux';
 
 import { IReduxState, IStore } from '../../../app/types';
 import { hideSheet } from '../../../base/dialog/actions';
@@ -16,7 +16,7 @@ import BottomSheet from '../../../base/dialog/components/native/BottomSheet';
 import { CHAT_ENABLED } from '../../../base/flags/constants';
 import { getFeatureFlag } from '../../../base/flags/functions';
 import { translate } from '../../../base/i18n/functions';
-import { IconInfo, IconMessage, IconUsers, IconVolumeUp } from '../../../base/icons/svg';
+import { IconMessage, IconUsers, IconVolumeUp } from '../../../base/icons/svg';
 import { getParticipantCount, isLocalParticipantModerator } from '../../../base/participants/functions';
 import { IParticipantsState } from '../../../base/participants/reducer';
 import AbstractButton, { IProps as AbstractButtonProps } from '../../../base/toolbox/components/AbstractButton';
@@ -31,19 +31,24 @@ import { navigate } from '../../../mobile/navigation/components/conference/Confe
 import { screen } from '../../../mobile/navigation/routes';
 import VirtualBackgroundButton
     from '../../../mobile/virtual-background/components/VirtualBackgroundButton';
+import PollsButton from '../../../polls/components/native/PollsButton';
 import ReactionMenu from '../../../reactions/components/native/ReactionMenu';
 import { shouldDisplayReactionsButtons } from '../../../reactions/functions.any';
 import S2SV2Button from '../../../s2s-v2/components/native/S2SV2Button';
 import { MAX_S2S_V2_PARTICIPANTS } from '../../../s2s-v2/constants';
 import { isS2SV2Active } from '../../../s2s-v2/functions';
-import { setRequestingSubtitles, setSubtitlesPanelOpen } from '../../../subtitles/actions.any';
+import TranslatedLiveCaptionsOverflowButton, {
+    liveCaptionsActiveStyles
+} from '../../../subtitles/components/native/LiveSpeechTranslationButton';
 import SummaryButton from '../../../subtitles/components/native/SummaryButton';
-import { areClosedCaptionsEnabled, isLiveTranscriptionActive } from '../../../subtitles/functions.any';
+import { areClosedCaptionsEnabled } from '../../../subtitles/functions.any';
 import TileViewButton from '../../../video-layout/components/TileViewButton';
 import { iAmVisitor } from '../../../visitors/functions';
+import ManageVisitorsButton from '../../../webinar/components/native/ManageVisitorsButton';
+import { isWorkshopVisitor, isWorkshopWebinarEnabled } from '../../../webinar/functions';
 import { isVoiceTranslationAvailable, isVoiceTranslationEnabled } from '../../../voice-translation/functions';
 import { customButtonPressed } from '../../actions.native';
-import { getVisibleNativeButtons } from '../../functions.native';
+import { getVisibleNativeButtons, getVisitorModeButtons } from '../../functions.native';
 import { useNativeToolboxButtons } from '../../hooks.native';
 import { IToolboxNativeButton } from '../../types';
 
@@ -91,84 +96,6 @@ class OverflowAttendeesButton extends AbstractButton<IOverflowParticipantsButton
         }
 
         NativeCallsNew?.showAttendeeeees?.();
-    }
-}
-
-interface ILiveCaptionsOverflowButtonProps extends AbstractButtonProps {
-    _isLiveCaptionsActive: boolean;
-    _language: string | null;
-}
-
-const liveCaptionsActiveStyles = {
-    rowStatus: {
-        alignItems: 'center' as const,
-        flexDirection: 'row' as const,
-        marginLeft: 'auto' as const
-    },
-    statusDot: {
-        backgroundColor: '#7CE39B',
-        borderRadius: 999,
-        height: 8,
-        marginRight: 8,
-        width: 8
-    },
-    statusText: {
-        color: '#7CE39B',
-        fontSize: 12
-    }
-};
-
-class LiveCaptionsOverflowButton extends AbstractButton<ILiveCaptionsOverflowButtonProps> {
-    override accessibilityLabel = 'liveCaptionsPanel.liveSpeechTranslation';
-    override icon = IconInfo;
-    override label = 'liveCaptionsPanel.liveSpeechTranslation';
-
-    /**
-     * Starts live speech translation for the meeting, or brings its panel back when it is already running.
-     *
-     * Deliberately not a toggle. Ending the session takes captions away from everybody in the room, and an entry
-     * which starts it on one press and ends it on the next puts that one mistaken press away - from the moderator
-     * who most likely only wanted to look at the transcript again after closing it. So a press while it is running
-     * reopens the panel, and ending it lives in one place: "Stop captions", inside the panel, where the thing being
-     * stopped is on screen in front of whoever is stopping it.
-     *
-     * Starting is the whole of what a press does. The session middleware announces it to everybody else, brings up
-     * the transcription connection and opens the panel, so this has to know about none of them.
-     *
-     * The language is passed through as it stands rather than reset: which language this listener reads in is their
-     * own standing choice and is no part of what the room is being told.
-     *
-     * @returns {void}
-     */
-    override _handleClick() {
-        const { _isLiveCaptionsActive, _language, dispatch } = this.props;
-
-        if (_isLiveCaptionsActive) {
-            dispatch(setSubtitlesPanelOpen(true));
-
-            return;
-        }
-
-        dispatch(setRequestingSubtitles(true, false, _language));
-    }
-
-    override _getElementAfter() {
-        if (!this.props._isLiveCaptionsActive) {
-            return null;
-        }
-
-        return (
-            <View style = { liveCaptionsActiveStyles.rowStatus }>
-                <View style = { liveCaptionsActiveStyles.statusDot } />
-                <Text style = { liveCaptionsActiveStyles.statusText }>
-                    { this.props.t('voiceTranslation.active') }
-                </Text>
-            </View>
-        );
-    }
-
-    override _isToggled() {
-        return this.props._isLiveCaptionsActive;
     }
 }
 
@@ -246,15 +173,6 @@ class InCallMessagesOverflowButton extends AbstractButton<IInCallMessagesOverflo
 }
 
 const TranslatedOverflowAttendeesButton = translate(OverflowAttendeesButton);
-const TranslatedLiveCaptionsOverflowButton = translate(connect((state: IReduxState) => ({
-    _isLiveCaptionsActive: isLiveTranscriptionActive(state),
-    _language: state['features/subtitles']._language,
-
-    // A moderator always has it, because starting the session is theirs to do. Everybody else is shown it only once a
-    // moderator has turned it on - before that there is nothing for them to reach, and an entry which does nothing is
-    // worse than no entry.
-    visible: isLocalParticipantModerator(state) || isLiveTranscriptionActive(state)
-}))(LiveCaptionsOverflowButton));
 const TranslatedInCallMessagesOverflowButton = translate(connect((state: IReduxState) => ({
     _isPollsDisabled: Boolean(arePollsDisabled(state)),
     _unreadMessageCount: getUnreadCount(state),
@@ -413,6 +331,16 @@ interface IProps {
     _isVoiceTranslationButtonVisible: boolean;
 
     /**
+     * Whether this is a webinar session, whose presenters get the audience and polls entries in this menu.
+     */
+    _isWebinar: boolean;
+
+    /**
+     * Whether the local participant is a webinar viewer, who gets only the viewer rows.
+     */
+    _isWorkshopVisitor: boolean;
+
+    /**
      * Toolbar buttons.
      */
     _mainMenuButtons?: Array<IToolboxNativeButton>;
@@ -505,12 +433,35 @@ class OverflowMenu extends PureComponent<IProps, IState> {
         };
         const D = () => <View style = { overflowMenuStyles.divider as ViewStyle } />;
 
+        // A webinar viewer gets only the viewer rows: audio only and tile view, with reactions in the footer. Raise
+        // hand and live speech translation are in the bottom toolbar, polls in the side toolbar, and presenter tools
+        // are not offered at all.
+        if (this.props._isWorkshopVisitor) {
+            return (
+                <BottomSheet
+                    renderFooter = { this._renderReactionMenu }
+                    renderHeader = { this._renderHeader }
+                    style = { overflowSheetStyle }>
+                    <View style = { overflowMenuStyles.list as ViewStyle }>
+                        <AudioOnlyButton { ...rowProps } />
+                        <D />
+                        <TileViewButton { ...rowProps } />
+                    </View>
+                </BottomSheet>
+            );
+        }
+
         return (
             <BottomSheet
                 renderFooter = { this._renderReactionMenu }
                 renderHeader = { this._renderHeader }
                 style = { overflowSheetStyle }>
                 <View style = { overflowMenuStyles.list as ViewStyle }>
+                    {
+                        // Webinar presenters manage the audience first of all.
+                        this.props._isWebinar
+                        && <><ManageVisitorsButton { ...rowProps } /><D /></>
+                    }
                     <OpenCarmodeButton { ...topRowProps } />
                     <D />
                     <TranslatedLiveCaptionsOverflowButton { ...topRowProps } />
@@ -533,6 +484,10 @@ class OverflowMenu extends PureComponent<IProps, IState> {
                         && <><D /><TranslatedOverflowAttendeesButton { ...topRowProps } /></>}
                     <D />
                     <ScreenSharingButton { ...rowProps } />
+                    {
+                        // Presenters create the polls webinar viewers vote on (viewers have polls in the side toolbar).
+                        this.props._isWebinar && <PollsButton { ...rowProps } />
+                    }
                     <TileViewButton { ...rowProps } />
                     <D />
                     <VirtualBackgroundButton { ...rowProps } />
@@ -664,6 +619,8 @@ function _mapStateToProps(state: IReduxState) {
             && (isS2SV2Active(state) || isLocalParticipantModerator(state)),
         _isVoiceTranslationButtonVisible: isVoiceTranslationEnabled(state)
             || (isVoiceTranslationAvailable(state) && isLocalParticipantModerator(state)),
+        _isWebinar: isWorkshopWebinarEnabled(state),
+        _isWorkshopVisitor: isWorkshopVisitor(state),
         _shouldDisplayReactionsButtons: shouldDisplayReactionsButtons(state),
         _participants: state['features/base/participants']
     };
@@ -677,6 +634,7 @@ export default connect(_mapStateToProps)(props => {
         toolbarButtons
     } = useSelector((state: IReduxState) => state['features/toolbox']);
     const _iAmVisitor = useSelector(iAmVisitor);
+    const visitorButtons = useSelector(getVisitorModeButtons, shallowEqual);
 
     const allButtons = useNativeToolboxButtons(customToolbarButtons);
 
@@ -685,7 +643,8 @@ export default connect(_mapStateToProps)(props => {
         clientWidth,
         mainToolbarButtonsThresholds,
         toolbarButtons,
-        iAmVisitor: _iAmVisitor
+        iAmVisitor: _iAmVisitor,
+        visitorButtons
     });
 
     return (

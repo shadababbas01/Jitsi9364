@@ -8,7 +8,6 @@ import { IconMessage, IconReply } from '../../../base/icons/svg';
 import { getParticipantById } from '../../../base/participants/functions';
 import { IParticipant } from '../../../base/participants/types';
 import AbstractButton, { IProps as AbstractButtonProps } from '../../../base/toolbox/components/AbstractButton';
-import { arePollsDisabled } from '../../../conference/functions.any';
 import { navigate } from '../../../mobile/navigation/components/conference/ConferenceNavigationContainerRef';
 import { screen } from '../../../mobile/navigation/routes';
 import { handleLobbyChatInitialized, openChat } from '../../actions.native';
@@ -19,11 +18,6 @@ export interface IProps extends AbstractButtonProps {
      * True if message is a lobby chat message.
      */
     _isLobbyMessage: boolean;
-
-    /**
-     * True if the polls feature is disabled.
-     */
-    _isPollsDisabled?: boolean;
 
     /**
      * The participant object retrieved from Redux.
@@ -63,16 +57,10 @@ class PrivateMessageButton extends AbstractButton<IProps, any> {
 
         this.props.dispatch(openChat(this.props._participant));
 
-        this.props._isPollsDisabled
-            ? navigate(screen.conference.chat, {
-                privateMessageRecipient: this.props._participant
-            })
-            : navigate(screen.conference.chatTabs.main, {
-                screen: screen.conference.chatTabs.tab.chat,
-                params: {
-                    privateMessageRecipient: this.props._participant
-                }
-            });
+        // The tabbed screen holds only polls in this app, so a private message always opens the chat screen.
+        navigate(screen.conference.chat, {
+            privateMessageRecipient: this.props._participant
+        });
     }
 
     /**
@@ -100,7 +88,6 @@ export function _mapStateToProps(state: IReduxState, ownProps: any) {
     const { visible = enabled, isLobbyMessage, participantID } = ownProps;
 
     return {
-        _isPollsDisabled: arePollsDisabled(state),
         _participant: getParticipantById(state, participantID),
         _isLobbyMessage: isLobbyMessage,
         visible

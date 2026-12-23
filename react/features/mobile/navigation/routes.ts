@@ -1,10 +1,14 @@
 export const screen = {
     conference: {
+        audience: 'Audience',
         breakoutRooms: 'Breakout Rooms',
         carmode: 'Car Mode',
         chat: 'Chat',
         chatTabs: {
-            main: 'Chat',
+
+            // Must differ from "chat": both screens are registered together, and a navigator refuses two screens
+            // with one name, which leaves the call screen blank.
+            main: 'Chat Tabs',
             tab: {
                 chat: 'Chat',
                 polls: 'Polls',

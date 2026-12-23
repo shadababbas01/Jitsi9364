@@ -25,6 +25,7 @@ import { stopLocalVideoRecording } from '../../recording/actions.any';
 import LocalRecordingManager from '../../recording/components/Recording/LocalRecordingManager';
 import { AudioMixerEffect } from '../../stream-effects/audio-mixer/AudioMixerEffect';
 import { iAmVisitor } from '../../visitors/functions';
+import { isLocalWebinarSpeakerAuthorized, isWorkshopMediaRestricted } from '../../webinar/functions';
 import { overwriteConfig } from '../config/actions';
 import { CONNECTION_ESTABLISHED, CONNECTION_FAILED, CONNECTION_WILL_CONNECT } from '../connection/actionTypes';
 import { connect, connectionDisconnected, disconnect, setPreferVisitor } from '../connection/actions';
@@ -711,8 +712,14 @@ async function _trackAddedOrRemoved(store: IStore, next: Function, action: AnyAc
 
             if (action.type === TRACK_ADDED) {
                 // If gUM is slow and tracks are created after the user has already joined the conference, avoid
-                // adding the tracks to the conference if the user is a visitor.
-                if (!iAmVisitor(state)) {
+                // adding the tracks to the conference if the user is a visitor. A webinar viewer may publish audio
+                // only, and only once the shared metadata (not the endpoint message fast path) grants it.
+                const isWebinarViewer = isWorkshopMediaRestricted(state);
+                const canPublish = isWebinarViewer
+                    ? track.mediaType === MEDIA_TYPE.AUDIO && isLocalWebinarSpeakerAuthorized(state)
+                    : !iAmVisitor(state);
+
+                if (canPublish) {
                     const { desktopAudioTrack } = state['features/screen-share'];
 
                     // If the user is sharing their screen and has a desktop audio track, we need to replace that with

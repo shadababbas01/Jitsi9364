@@ -10,22 +10,28 @@ import {
     UPDATE_CONFERENCE_METADATA
 } from '../base/conference/actionTypes';
 import { IConferenceMetadata } from '../base/conference/reducer';
-import { SET_CONFIG } from '../base/config/actionTypes';
+import { SET_CONFIG, UPDATE_CONFIG } from '../base/config/actionTypes';
 import { CONNECTION_FAILED } from '../base/connection/actionTypes';
 import { connect, setPreferVisitor } from '../base/connection/actions';
 import { disconnect } from '../base/connection/actions.any';
-import { openDialog } from '../base/dialog/actions';
+import { hideDialog, openDialog } from '../base/dialog/actions';
 import { JitsiConferenceEvents, JitsiConnectionErrors } from '../base/lib-jitsi-meet';
-import { PARTICIPANT_UPDATED } from '../base/participants/actionTypes';
-import { raiseHand } from '../base/participants/actions';
+import { MEDIA_TYPE } from '../base/media/constants';
+import { PARTICIPANT_JOINED, PARTICIPANT_LEFT, PARTICIPANT_UPDATED } from '../base/participants/actionTypes';
+import { pinParticipant, raiseHand } from '../base/participants/actions';
 import {
     getLocalParticipant,
+    getNormalizedDisplayName,
     getParticipantById,
     isLocalParticipantModerator
 } from '../base/participants/functions';
 import MiddlewareRegistry from '../base/redux/MiddlewareRegistry';
 import { toState } from '../base/redux/functions';
+import { updateSettings } from '../base/settings/actions';
+import { replaceLocalTrack } from '../base/tracks/actions.any';
+import { getLocalTracks } from '../base/tracks/functions.any';
 import { BUTTON_TYPES } from '../base/ui/constants.any';
+import { selectParticipantInLargeVideo } from '../large-video/actions.any';
 import { hideNotification, showNotification } from '../notifications/actions';
 import {
     NOTIFICATION_ICON,
@@ -36,6 +42,12 @@ import {
 import { INotificationProps } from '../notifications/types';
 import { open as openParticipantsPane } from '../participants-pane/actions';
 import { joinConference } from '../prejoin/actions';
+import { setTileView } from '../video-layout/actions.any';
+import {
+    isJwtWorkshopPresenter,
+    isWorkshopMediaRestricted,
+    isWorkshopWebinarEnabled
+} from '../webinar/functions';
 
 import { VisitorsListWebsocketClient } from './VisitorsListWebsocketClient';
 import { SUBSCRIBE_VISITORS_LIST, UPDATE_VISITORS_IN_QUEUE_COUNT } from './actionTypes';
@@ -45,7 +57,9 @@ import {
     denyRequest,
     goLive,
     promotionRequestReceived,
+    setIAmVisitor,
     setInVisitorsQueue,
+    setIsDemotingToViewer,
     setVisitorDemoteActor,
     setVisitorsSupported,
     updateVisitorsInQueueCount,
@@ -56,38 +70,360 @@ import { getPromotionRequests, getVisitorsInQueueCount, isVisitorsListEnabled } 
 import logger from './logger';
 import { WebsocketClient } from './websocket-client';
 
+/**
+ * The uid of the notification telling a viewer they were promoted to presenter.
+ */
+const WEBINAR_PRESENTER_NOTIFICATION_ID = 'WEBINAR_PRESENTER_NOTIFICATION_ID';
+
+/**
+ * How long the move back to viewer waits for the disconnect before reconnecting anyway: lib-jitsi-meet may have
+ * dropped the connection already, in which case the disconnect never settles.
+ */
+const DEMOTE_DISCONNECT_TIMEOUT_MS = 3000;
+
+/**
+ * Set at CONFERENCE_WILL_LEAVE when a webinar presenter moves between breakout rooms, so the next
+ * CONFERENCE_JOINED does not take them through the viewer join path while their role is restored.
+ */
+let promotedPresenterRoomSwitchPending = false;
+
+/**
+ * True from CONFERENCE_WILL_LEAVE until the next CONFERENCE_JOINED. PARTICIPANT_UPDATED keeps firing during the
+ * teardown and must not flip the role or reopen the join dialog that was just hidden.
+ */
+let _leavingConference = false;
+let _conferenceJoined = false;
+
+/**
+ * The waiting count last shown in the "not live" notification, so that it is re-shown only when it changes:
+ * PARTICIPANT_UPDATED fires many times a second in a large audience.
+ */
+let _lastNotLiveCount: number | undefined;
+
+/**
+ * Whether the webinar join dialog may be opened now.
+ *
+ * @param {IStateful} stateful - The redux store or {@code getState} function.
+ * @returns {boolean}
+ */
+function _shouldOpenJoinMeetingDialog(stateful: IStateful) {
+    return Boolean(
+        _conferenceJoined
+        && !_leavingConference
+        && !toState(stateful)['features/breakout-rooms']?.roomSwitching
+    );
+}
+
+/**
+ * Keeps a real display name across the reconnect of a move back to viewer, during which the local participant
+ * can briefly fall back to a placeholder name that would then leak into chat.
+ *
+ * @param {Dispatch} dispatch - The Redux dispatch function.
+ * @param {Function} getState - The Redux getState function.
+ * @returns {void}
+ */
+function _preserveLocalDisplayName(dispatch: IStore['dispatch'], getState: IStore['getState']) {
+    const state = getState();
+    const displayName = getNormalizedDisplayName(getLocalParticipant(state)?.name ?? '');
+
+    if (!displayName) {
+        return;
+    }
+
+    const { defaultLocalDisplayName, defaultRemoteDisplayName } = state['features/base/config'];
+    const placeholders = [ defaultLocalDisplayName, defaultRemoteDisplayName, 'attendee' ]
+        .filter((name): name is string => typeof name === 'string')
+        .map(name => name.trim().toLowerCase());
+
+    if (!placeholders.includes(displayName.toLowerCase())) {
+        dispatch(updateSettings({ displayName }));
+    }
+}
+
+/**
+ * Puts a webinar viewer into a layout that does not leave them pinned to an empty stage.
+ *
+ * @param {Dispatch} dispatch - The Redux dispatch function.
+ * @returns {void}
+ */
+function _applyWorkshopViewerLayout(dispatch: IStore['dispatch']) {
+    dispatch(pinParticipant(null));
+    dispatch(setTileView(true));
+    dispatch(selectParticipantInLargeVideo());
+}
+
+/**
+ * Disposes local tracks of the given media types.
+ *
+ * @param {Dispatch} dispatch - The Redux dispatch function.
+ * @param {Function} getState - The Redux getState function.
+ * @param {Function} predicate - Selects the tracks to dispose.
+ * @returns {number} How many tracks were disposed.
+ */
+function _disposeLocalTracks(
+        dispatch: IStore['dispatch'],
+        getState: IStore['getState'],
+        predicate: (mediaType: string) => boolean) {
+    const tracks = getLocalTracks(getState()['features/base/tracks'])
+        .filter(track => track.jitsiTrack && predicate(track.mediaType));
+
+    for (const track of tracks) {
+        dispatch(replaceLocalTrack(track.jitsiTrack, null))
+            .catch((error: unknown) => logger.warn('webinar: failed to dispose a local track', error));
+    }
+
+    return tracks.length;
+}
+
+/**
+ * Webinar role decision. A local participant who is neither a JWT presenter nor a MUC moderator becomes a
+ * viewer and loses their local tracks; a viewer who becomes a moderator (promotion) becomes a presenter again.
+ * The JWT claim is used besides the MUC role because Jicofo grants the role only after CONFERENCE_JOINED, and a
+ * presenter must not pass through the viewer state meanwhile.
+ *
+ * @param {Dispatch} dispatch - The Redux dispatch function.
+ * @param {Function} getState - The Redux getState function.
+ * @returns {('visitor'|'presenter'|undefined)} The transition made, if any.
+ */
+function _maybeFlipWebinarVisitor(dispatch: IStore['dispatch'], getState: IStore['getState']) {
+    const state = getState();
+
+    if (!isWorkshopWebinarEnabled(state)) {
+        return;
+    }
+
+    const isModerator = isJwtWorkshopPresenter(state) || isLocalParticipantModerator(state);
+    const currentlyVisitor = state['features/visitors'].iAmVisitor;
+    const roomSwitching = state['features/breakout-rooms']?.roomSwitching;
+
+    // A breakout room move can drop a promoted presenter's role for a moment: not a demotion.
+    if (roomSwitching && !isModerator && !currentlyVisitor) {
+        return;
+    }
+
+    if (!isModerator && !currentlyVisitor) {
+        dispatch(setIAmVisitor(true));
+        _applyWorkshopViewerLayout(dispatch);
+
+        const disposed = _disposeLocalTracks(dispatch, getState, () => true);
+
+        logger.info(`webinar: flipped to visitor (disposed ${disposed} local track(s))`);
+
+        return 'visitor';
+    }
+
+    if (isModerator && currentlyVisitor) {
+        // Tracks are not recreated: the promoted presenter turns the camera or microphone on themselves.
+        dispatch(setIAmVisitor(false));
+        logger.info('webinar: flipped to presenter (role promoted)');
+
+        return 'presenter';
+    }
+}
+
+/**
+ * Whether the local webinar viewer should see the waiting screen.
+ *
+ * @param {IStateful} stateful - The redux store or {@code getState} function.
+ * @returns {boolean}
+ */
+function _isLocalWebinarWaiting(stateful: IStateful) {
+    const state = toState(stateful);
+
+    return Boolean(
+        isWorkshopWebinarEnabled(state)
+        && state['features/visitors'].iAmVisitor
+        && state['features/base/conference'].metadata?.visitors?.live === false
+    );
+}
+
+/**
+ * Subscribes to the visitors-supported flag of the conference.
+ *
+ * @param {Dispatch} dispatch - The Redux dispatch function.
+ * @param {Object} conference - The joined conference.
+ * @returns {void}
+ */
+function _trackVisitorsSupported(dispatch: IStore['dispatch'], conference: any) {
+    dispatch(setVisitorsSupported(conference.isVisitorsSupported()));
+    conference.on(JitsiConferenceEvents.VISITORS_SUPPORTED_CHANGED, (value: boolean) => {
+        dispatch(setVisitorsSupported(value));
+    });
+}
+
+/**
+ * Shows the demotion notice to a participant who was just moved back to viewer.
+ *
+ * @param {Dispatch} dispatch - The Redux dispatch function.
+ * @param {string} demoteActorDisplayName - Who moved them.
+ * @returns {void}
+ */
+function _showDemotedNotification(dispatch: IStore['dispatch'], demoteActorDisplayName: string) {
+    const notificationParams: INotificationProps = {
+        titleKey: 'visitors.notification.title',
+        descriptionKey: 'visitors.notification.demoteDescription',
+        descriptionArguments: {
+            actor: demoteActorDisplayName
+        }
+    };
+
+    batch(() => {
+        dispatch(showNotification(notificationParams, NOTIFICATION_TIMEOUT_TYPE.STICKY));
+        dispatch(setVisitorDemoteActor(undefined));
+    });
+}
+
+/**
+ * Handles CONFERENCE_JOINED in a webinar session.
+ *
+ * @param {Dispatch} dispatch - The Redux dispatch function.
+ * @param {Function} getState - The Redux getState function.
+ * @param {Object} conference - The joined conference.
+ * @returns {void}
+ */
+function _onWebinarConferenceJoined(dispatch: IStore['dispatch'], getState: IStore['getState'], conference: any) {
+    _trackVisitorsSupported(dispatch, conference);
+
+    if (promotedPresenterRoomSwitchPending || isJwtWorkshopPresenter(getState)) {
+        // A presenter's MUC role is not known yet: PARTICIPANT_UPDATED decides once Jicofo grants it.
+        promotedPresenterRoomSwitchPending = false;
+        dispatch(setInVisitorsQueue(false));
+
+        return;
+    }
+
+    // The JWT is authoritative for viewers, so they are flipped right away. This also keeps a PARTICIPANT_UPDATED
+    // that arrives before CONFERENCE_JOINED from opening the dialog early.
+    _maybeFlipWebinarVisitor(dispatch, getState);
+    _applyWorkshopViewerLayout(dispatch);
+
+    const { demoteActorDisplayName } = getState()['features/visitors'];
+
+    if (_isLocalWebinarWaiting(getState)) {
+        dispatch(setInVisitorsQueue(true));
+    } else {
+        dispatch(setInVisitorsQueue(false));
+        if (demoteActorDisplayName) {
+            _showDemotedNotification(dispatch, demoteActorDisplayName);
+        } else {
+            dispatch(openDialog('JoinMeetingDialog', JoinMeetingDialog));
+        }
+    }
+}
+
+/**
+ * Handles the local participant's PARTICIPANT_UPDATED in a webinar session: re-decides the role and updates the
+ * waiting screen, the join dialog and the promotion notice.
+ *
+ * @param {Dispatch} dispatch - The Redux dispatch function.
+ * @param {Function} getState - The Redux getState function.
+ * @returns {void}
+ */
+function _onWebinarLocalParticipantUpdated(dispatch: IStore['dispatch'], getState: IStore['getState']) {
+    const transition = _maybeFlipWebinarVisitor(dispatch, getState);
+    const shouldQueue = _isLocalWebinarWaiting(getState);
+
+    if (getState()['features/visitors'].inQueue !== shouldQueue) {
+        dispatch(setInVisitorsQueue(shouldQueue));
+    }
+
+    if (transition === 'visitor' && !shouldQueue && _shouldOpenJoinMeetingDialog(getState)) {
+        dispatch(openDialog('JoinMeetingDialog', JoinMeetingDialog));
+    } else if (transition === 'presenter') {
+        promotedPresenterRoomSwitchPending = false;
+        dispatch(hideDialog('JoinMeetingDialog', JoinMeetingDialog));
+        dispatch(showNotification({
+            descriptionKey: 'webinar.notify.promotedDescription',
+            icon: NOTIFICATION_ICON.PARTICIPANT,
+            titleKey: 'webinar.notify.promotedTitle',
+            uid: WEBINAR_PRESENTER_NOTIFICATION_ID
+        }, NOTIFICATION_TIMEOUT_TYPE.SHORT));
+    }
+}
+
+/**
+ * Shows, refreshes or hides the presenter's "not live yet" notice in a webinar session. The notice is re-shown
+ * only when the waiting count changes.
+ *
+ * @param {Dispatch} dispatch - The Redux dispatch function.
+ * @param {Function} getState - The Redux getState function.
+ * @returns {void}
+ */
+function _refreshWebinarNotLiveNotification(dispatch: IStore['dispatch'], getState: IStore['getState']) {
+    const state = getState();
+
+    if (!isWorkshopWebinarEnabled(state) || !isLocalParticipantModerator(state)) {
+        return;
+    }
+
+    if (state['features/base/conference'].metadata?.visitors?.live === false) {
+        const count = getVisitorsInQueueCount(state);
+
+        if (count !== _lastNotLiveCount) {
+            _lastNotLiveCount = count;
+            _showNotLiveNotification(dispatch, count);
+        }
+    } else if (typeof _lastNotLiveCount !== 'undefined') {
+        _lastNotLiveCount = undefined;
+        dispatch(hideNotification(VISITORS_NOT_LIVE_NOTIFICATION_ID));
+    }
+}
+
+/**
+ * Handles a viewer's UPDATE_CONFERENCE_METADATA in a webinar session: the waiting screen follows the live flag,
+ * and the join dialog opens when the session goes live.
+ *
+ * @param {Dispatch} dispatch - The Redux dispatch function.
+ * @param {Function} getState - The Redux getState function.
+ * @returns {void}
+ */
+function _onWebinarMetadataUpdated(dispatch: IStore['dispatch'], getState: IStore['getState']) {
+    const state = getState();
+
+    if (state['features/visitors'].iAmVisitor) {
+        const { inQueue } = state['features/visitors'];
+        const shouldQueue = _isLocalWebinarWaiting(state);
+
+        if (inQueue !== shouldQueue) {
+            dispatch(setInVisitorsQueue(shouldQueue));
+        }
+
+        if (inQueue && !shouldQueue && _shouldOpenJoinMeetingDialog(state)) {
+            dispatch(openDialog('JoinMeetingDialog', JoinMeetingDialog));
+        }
+    }
+
+    _refreshWebinarNotLiveNotification(dispatch, getState);
+}
+
 MiddlewareRegistry.register(({ dispatch, getState }) => next => action => {
     switch (action.type) {
     case CONFERENCE_JOINED: {
         const { conference } = action;
 
-        if (getState()['features/visitors'].iAmVisitor) {
+        _conferenceJoined = true;
+        _leavingConference = false;
+        _lastNotLiveCount = undefined;
+        dispatch(setIsDemotingToViewer(false));
 
-            const { demoteActorDisplayName } = getState()['features/visitors'];
-            const { showJoinMeetingDialog = true } = getState()['features/base/config'].visitors || {};
-
-            if (demoteActorDisplayName) {
-                const notificationParams: INotificationProps = {
-                    titleKey: 'visitors.notification.title',
-                    descriptionKey: 'visitors.notification.demoteDescription',
-                    descriptionArguments: {
-                        actor: demoteActorDisplayName
-                    }
-                };
-
-                batch(() => {
-                    dispatch(showNotification(notificationParams, NOTIFICATION_TIMEOUT_TYPE.STICKY));
-                    dispatch(setVisitorDemoteActor(undefined));
-                });
-            } else if (showJoinMeetingDialog) {
-                dispatch(openDialog('JoinMeetingDialog', JoinMeetingDialog));
-            }
-
+        if (isWorkshopWebinarEnabled(getState)) {
+            _onWebinarConferenceJoined(dispatch, getState, conference);
         } else {
-            dispatch(setVisitorsSupported(conference.isVisitorsSupported()));
-            conference.on(JitsiConferenceEvents.VISITORS_SUPPORTED_CHANGED, (value: boolean) => {
-                dispatch(setVisitorsSupported(value));
-            });
+            // A webinar of an earlier session must not leave this one in a waiting state.
+            promotedPresenterRoomSwitchPending = false;
+
+            if (getState()['features/visitors'].iAmVisitor) {
+                const { demoteActorDisplayName } = getState()['features/visitors'];
+                const { showJoinMeetingDialog = true } = getState()['features/base/config'].visitors || {};
+
+                if (demoteActorDisplayName) {
+                    _showDemotedNotification(dispatch, demoteActorDisplayName);
+                } else if (showJoinMeetingDialog) {
+                    dispatch(openDialog('JoinMeetingDialog', JoinMeetingDialog));
+                }
+            } else {
+                _trackVisitorsSupported(dispatch, conference);
+            }
         }
 
         conference.on(JitsiConferenceEvents.VISITORS_MESSAGE, (
@@ -99,20 +435,28 @@ MiddlewareRegistry.register(({ dispatch, getState }) => next => action => {
                 const localParticipant = getLocalParticipant(getState);
 
                 if (localParticipant && localParticipant.id === msg.id) {
-                    // handle demote
-                    dispatch(disconnect(true))
-                        .then(() => {
-                            dispatch(setPreferVisitor(true));
+                    _preserveLocalDisplayName(dispatch, getState);
 
-                            // we need to set the name, so we can use it later in the notification
-                            if (participantById) {
-                                dispatch(setVisitorDemoteActor(participantById.name));
-                            }
+                    // Tells the KICKED handler that leaving the room now is not a kick.
+                    dispatch(setIsDemotingToViewer(true));
 
-                            logger.info('Dispatching connect on demote request visitor message for local participant.');
+                    const reconnectAsVisitor = () => {
+                        dispatch(setPreferVisitor(true));
 
-                            return dispatch(connect());
-                        });
+                        // we need to set the name, so we can use it later in the notification
+                        if (participantById) {
+                            dispatch(setVisitorDemoteActor(participantById.name));
+                        }
+
+                        logger.info('Dispatching connect on demote request visitor message for local participant.');
+
+                        return dispatch(connect());
+                    };
+
+                    Promise.race([
+                        dispatch(disconnect(true)),
+                        new Promise<void>(resolve => setTimeout(resolve, DEMOTE_DISCONNECT_TIMEOUT_MS))
+                    ]).then(reconnectAsVisitor);
                 }
             } else if (msg.action === 'promotion-request') {
                 const request = {
@@ -143,6 +487,16 @@ MiddlewareRegistry.register(({ dispatch, getState }) => next => action => {
     case CONFERENCE_WILL_LEAVE: {
         WebsocketClient.getInstance().disconnect();
         VisitorsListWebsocketClient.getInstance().disconnect();
+
+        _conferenceJoined = false;
+        _leavingConference = true;
+        _lastNotLiveCount = undefined;
+        promotedPresenterRoomSwitchPending = Boolean(
+            isWorkshopWebinarEnabled(getState)
+            && getState()['features/breakout-rooms']?.roomSwitching
+            && !getState()['features/visitors'].iAmVisitor
+        );
+        dispatch(hideDialog('JoinMeetingDialog', JoinMeetingDialog));
         break;
     }
     case SUBSCRIBE_VISITORS_LIST: {
@@ -231,29 +585,68 @@ MiddlewareRegistry.register(({ dispatch, getState }) => next => action => {
 
         break;
     }
-    case PARTICIPANT_UPDATED: {
-        const { metadata } = getState()['features/base/conference'];
+    case PARTICIPANT_JOINED:
+    case PARTICIPANT_LEFT: {
+        const result = next(action);
 
-        _handleQueueAndNotification(dispatch, getState, metadata);
+        // A webinar's waiting count is counted on the client, so it changes with every join and leave.
+        _refreshWebinarNotLiveNotification(dispatch, getState);
 
-        break;
+        return result;
     }
-    case SET_CONFIG: {
+    case PARTICIPANT_UPDATED: {
+        const result = next(action);
+
+        if (!isWorkshopWebinarEnabled(getState)) {
+            const { metadata } = getState()['features/base/conference'];
+
+            _handleQueueAndNotification(dispatch, getState, metadata);
+
+            return result;
+        }
+
+        _refreshWebinarNotLiveNotification(dispatch, getState);
+
+        const localId = getLocalParticipant(getState)?.id;
+
+        if (!_leavingConference && localId && action.participant?.id === localId) {
+            _onWebinarLocalParticipantUpdated(dispatch, getState);
+        }
+
+        return result;
+    }
+    case SET_CONFIG:
+    case UPDATE_CONFIG: {
         const result = next(action);
         const { preferVisitor } = action.config;
 
-        if (preferVisitor !== undefined) {
+        if (action.type === SET_CONFIG && preferVisitor !== undefined) {
             setPreferVisitor(preferVisitor);
+        }
+
+        if (isWorkshopWebinarEnabled(getState)) {
+            // Webinar viewers are already in the room: there is no server-side queue to wait in.
+            getState()['features/visitors'].inQueue && dispatch(setInVisitorsQueue(false));
+
+            // Release the camera of a known viewer as soon as the token says so, instead of leaving its light on
+            // until CONFERENCE_JOINED.
+            if (isWorkshopMediaRestricted(getState)) {
+                _disposeLocalTracks(dispatch, getState, mediaType => mediaType !== MEDIA_TYPE.AUDIO);
+            }
         }
 
         return result;
     }
     case UPDATE_CONFERENCE_METADATA: {
-        const { metadata } = action;
+        const result = next(action);
 
-        _handleQueueAndNotification(dispatch, getState, metadata);
+        if (isWorkshopWebinarEnabled(getState)) {
+            _onWebinarMetadataUpdated(dispatch, getState);
+        } else {
+            _handleQueueAndNotification(dispatch, getState, action.metadata);
+        }
 
-        break;
+        return result;
     }
     case UPDATE_VISITORS_IN_QUEUE_COUNT: {
         _showNotLiveNotification(dispatch, action.count);

@@ -202,6 +202,24 @@ export const NATIVE_TOOLBAR_BUTTONS: NativeToolbarButton[] = [
 ];
 
 /**
+ * The toolbar buttons a webinar viewer may use. The microphone is added only while a presenter grants it, and the
+ * overflow menu, which holds raise hand, captions and tile view on mobile, renders a viewer-only subset.
+ */
+export const WEBINAR_VISITOR_BUTTONS: ToolbarButton[] = [
+    'chat',
+    'closedcaptions',
+    'fullscreen',
+    'hangup',
+    'overflowmenu',
+    'raisehand',
+    'reactions',
+    'settings',
+    'stats',
+    'tileview',
+    'videoquality'
+];
+
+/**
  * The toolbar buttons to show when in visitors mode.
  */
 export const VISITORS_MODE_BUTTONS: ToolbarButton[] = [

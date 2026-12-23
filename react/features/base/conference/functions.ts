@@ -29,10 +29,11 @@ import {
     AVATAR_URL_COMMAND,
     EMAIL_COMMAND,
     JITSI_CONFERENCE_URL_KEY,
+    ModeratorGrantedFeature,
     START_MUTED_NOTIFICATION_ID
 } from './constants';
 import logger from './logger';
-import { IJitsiConference } from './reducer';
+import { IJitsiConference, IModeratorFeatureAccess } from './reducer';
 
 /**
  * Returns root conference state.
@@ -654,4 +655,35 @@ export function processDestroyConferenceEvent(stateful: IStateful, dispatch: ISt
     }
 
     return false;
+}
+
+/**
+ * Returns the moderator-granted feature access map from the shared conference metadata.
+ *
+ * @param {IStateful} stateful - The redux store or {@code getState} function.
+ * @returns {IModeratorFeatureAccess}
+ */
+export function getModeratorFeatureAccess(stateful: IStateful): IModeratorFeatureAccess {
+    const state = toState(stateful);
+
+    return state['features/base/conference'].metadata?.permissions?.featureAccess
+        || getCurrentConference(state)?.getMetadataHandler?.()?.getMetadata?.()?.permissions?.featureAccess
+        || {};
+}
+
+/**
+ * Whether a participant (the local one by default) has been granted a moderator-only feature.
+ *
+ * @param {IStateful} stateful - The redux store or {@code getState} function.
+ * @param {ModeratorGrantedFeature} feature - The feature to check.
+ * @param {string} [participantId] - The participant id, defaults to the local participant.
+ * @returns {boolean}
+ */
+export function hasModeratorFeatureAccess(
+        stateful: IStateful,
+        feature: ModeratorGrantedFeature,
+        participantId?: string): boolean {
+    const id = participantId ?? getLocalParticipant(stateful)?.id;
+
+    return Boolean(id && getModeratorFeatureAccess(stateful)[id]?.[feature]);
 }

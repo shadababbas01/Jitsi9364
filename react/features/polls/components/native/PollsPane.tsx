@@ -3,7 +3,7 @@
 import { useNavigation } from '@react-navigation/native';
 import React, { useEffect } from 'react';
 import { Platform } from 'react-native';
-import { useSelector } from 'react-redux';
+import { useDispatch, useSelector } from 'react-redux';
 
 import { IReduxState } from '../../../app/types';
 import JitsiScreen from '../../../base/modal/components/JitsiScreen';
@@ -13,6 +13,8 @@ import { BUTTON_TYPES } from '../../../base/ui/constants.native';
 import { ChatTabs } from '../../../chat/constants';
 import { TabBarLabelCounter }
     from '../../../mobile/navigation/components/TabBarLabelCounter';
+import { isWorkshopVisitor } from '../../../webinar/functions';
+import { resetNbUnreadPollsMessages } from '../../actions';
 import AbstractPollsPane from '../AbstractPollsPane';
 import type { AbstractProps } from '../AbstractPollsPane';
 
@@ -27,6 +29,16 @@ const PollsPane = (props: AbstractProps) => {
     const isPollsTabFocused = useSelector(
         (state: IReduxState) => state['features/chat'].focusedTab === ChatTabs.POLLS);
     const { nbUnreadPolls } = useSelector((state: IReduxState) => state['features/polls']);
+    const dispatch = useDispatch();
+
+    // Polls on screen are read: clear the unread dot of the polls button however this screen was opened, and keep
+    // it clear for polls that arrive while it is open.
+    useEffect(() => {
+        nbUnreadPolls > 0 && dispatch(resetNbUnreadPollsMessages());
+    }, [ nbUnreadPolls ]);
+
+    // Webinar viewers vote but do not create polls.
+    const isViewer = useSelector(isWorkshopVisitor);
 
     useEffect(() => {
         const activeUnreadPollsNr = !isPollsTabFocused && nbUnreadPolls > 0;
@@ -59,7 +71,7 @@ const PollsPane = (props: AbstractProps) => {
                     : <PollsList />
             }
             {
-                !createMode && <Button
+                !createMode && !isViewer && <Button
                     accessibilityLabel = 'polls.create.create'
                     labelKey = 'polls.create.create'
                     onClick = { onCreate }

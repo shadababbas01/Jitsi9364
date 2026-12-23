@@ -13,3 +13,13 @@ export const _UPDATE_ROOM_COUNTER = '_UPDATE_ROOM_COUNTER';
   *
   */
 export const UPDATE_BREAKOUT_ROOMS = 'UPDATE_BREAKOUT_ROOMS';
+
+/**
+ * The type of (redux) action which marks whether the local participant is moving between breakout rooms.
+ *
+ * {
+ *     type: SET_ROOM_SWITCHING,
+ *     roomSwitching: boolean
+ * }
+ */
+export const SET_ROOM_SWITCHING = 'SET_ROOM_SWITCHING';

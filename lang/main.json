@@ -909,6 +909,7 @@
         "linkToSalesforceSuccess": "The meeting was linked to Salesforce",
         "localRecordingStarted": "{{name}} has started a local recording.",
         "localRecordingStopped": "{{name}} has stopped a local recording.",
+        "manageViewers": "Manage viewers",
         "me": "Me",
         "moderationInEffectCSDescription": "Please raise hand if you want to share your screen.",
         "moderationInEffectCSTitle": "Screen sharing is blocked by the moderator",
@@ -968,8 +969,12 @@
         "videoUnmuteBlockedDescription": "Camera unmute and desktop sharing operation have been temporarily blocked because of system limits.",
         "videoUnmuteBlockedTitle": "Camera unmute and desktop sharing blocked!",
         "viewLobby": "View lobby",
+        "viewParticipants": "View participants",
         "viewVisitors": "View visitors",
+        "viewerRaisedHand": "raised a hand. Open Manage viewers to allow microphone access.",
         "waitingParticipants": "{{waitingParticipants}} people",
+        "waitingVisitors": "Viewers waiting in queue: {{waitingVisitors}}",
+        "waitingVisitorsTitle": "The conference is not live yet!",
         "whiteboardLimitDescription": "Please save your progress, as the user limit will soon be reached and the whiteboard will close.",
         "whiteboardLimitTitle": "Whiteboard usage"
     },
@@ -983,6 +988,7 @@
             "audioModeration": "Unmute themselves",
             "blockEveryoneMicCamera": "Block everyone's mic and camera",
             "breakoutRooms": "Breakout rooms",
+            "goLive": "Go live",
             "invite": "Add to Call",
             "moreModerationActions": "More moderation options",
             "moreModerationControls": "More moderation controls",
@@ -1782,14 +1788,53 @@
     },
     "visitors": {
         "chatIndicator": "(visitor)",
+        "joinMeeting": {
+            "description": "You're currently a viewer in this conference.",
+            "raiseHand": "Raise hand",
+            "title": "Joining conference",
+            "wishToSpeak": "If you wish to speak, please raise your hand below and wait for the moderator's approval."
+        },
         "labelTooltip": "Number of visitors: {{count}}",
         "notification": {
             "demoteDescription": "Sent here by {{actor}}, raise your hand to participate",
             "description": "To participate raise your hand",
             "title": "You are a visitor in the meeting"
-        }
+        },
+        "waitingMessage": "You'll join the session as soon as it is live!"
     },
     "volumeSlider": "Volume slider",
+    "webinar": {
+        "allowAudio": "Allow mic for {{name}}",
+        "audioLive": "Mic granted",
+        "filterAll": "All",
+        "joinAsViewer": "You're joining as a viewer. Your camera and microphone stay off.",
+        "joinRaiseHandHint": "To ask a question, raise your hand and wait for a presenter to turn on your microphone.",
+        "manageVisitors": "Manage visitors",
+        "manageVisitorsTitle": "Audience",
+        "noSearchResults": "No results found",
+        "noVisitors": "No audience members yet",
+        "notify": {
+            "liveTranslationNotStartedDescription": "It will be available here once a presenter starts it.",
+            "liveTranslationNotStartedTitle": "Live speech translation hasn't started",
+            "micEnabledDescription": "Host enabled your microphone for Q&A.",
+            "micEnabledTitle": "Microphone enabled",
+            "micRemovedDescription": "Host removed your microphone access.",
+            "micRemovedTitle": "Microphone removed",
+            "promotedDescription": "Host promoted you to presenter controls.",
+            "promotedTitle": "You are now a presenter"
+        },
+        "promoteShort": "Make presenter",
+        "promoteTooltip": "Make {{name}} a presenter",
+        "raisedHand": "Raised hand",
+        "removeVisitor": "Remove {{name}} from the session",
+        "revokeAudio": "Revoke mic for {{name}}",
+        "searchPlaceholder": "Search audience",
+        "speakingNow": "Speaking",
+        "summaryAudience": "Audience",
+        "summaryLiveMics": "Live mic",
+        "summaryRaisedHands": "Raised",
+        "visitorFallbackName": "Audience member"
+    },
     "welcomepage": {
         "accessibilityLabel": {
             "join": "Tap to join",

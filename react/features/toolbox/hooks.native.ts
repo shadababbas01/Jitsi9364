@@ -3,6 +3,7 @@ import { useSelector } from 'react-redux';
 import ChatButton from '../chat/components/native/ChatButton';
 import TileViewButton from '../video-layout/components/TileViewButton';
 import { iAmVisitor } from '../visitors/functions';
+import { isLocalWebinarSpeaker } from '../webinar/functions';
 
 import AudioMuteButton from './components/native/AudioMuteButton';
 import CustomOptionButton from './components/native/CustomOptionButton';
@@ -70,8 +71,10 @@ const hangup = {
  */
 function getAudioMuteButton() {
     const _iAmVisitor = useSelector(iAmVisitor);
+    const _isWebinarSpeaker = useSelector(isLocalWebinarSpeaker);
 
-    if (!_iAmVisitor) {
+    // A webinar viewer gets the microphone only while a presenter grants it; never the camera.
+    if (!_iAmVisitor || _isWebinarSpeaker) {
         return microphone;
     }
 }

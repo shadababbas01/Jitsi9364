@@ -24,7 +24,8 @@ import {
 } from '../../../breakout-rooms/functions';
 import { doInvitePeople } from '../../../invite/actions.native';
 import { getInviteOthersControl } from '../../../share-room/functions';
-import { iAmVisitor } from '../../../visitors/functions';
+import { getVisitorsCount, iAmVisitor } from '../../../visitors/functions';
+import { isWebinarAudienceMember, isWorkshopWebinarEnabled } from '../../../webinar/functions';
 import { getSortedParticipantIds, shouldRenderInviteButton } from '../../functions';
 
 import MeetingParticipantItem from './MeetingParticipantItem';
@@ -163,11 +164,17 @@ function _mapStateToProps(state: IReduxState) {
 
     const _iAmVisitor = iAmVisitor(state);
     const localParticipant = getLocalParticipant(state);
+    const isWebinar = isWorkshopWebinarEnabled(state);
 
     sortedParticipantIds = sortedParticipantIds.filter((id: any) => {
         const participant = getParticipantById(state, id);
 
         if (_iAmVisitor && participant?.local) {
+            return false;
+        }
+
+        // In a webinar the audience is managed in its own screen: only presenters are listed here.
+        if (isWebinar && isWebinarAudienceMember(participant)) {
             return false;
         }
 
@@ -182,7 +189,7 @@ function _mapStateToProps(state: IReduxState) {
     const participantsCount = sortedParticipantIds.length;
     // const remoteParticipantsCount = getParticipantCountRemoteOnly(state);
     const showInviteButton = shouldRenderInviteButton(state);
-    const visitorsCount = state['features/visitors']?.count || 0;
+    const visitorsCount = getVisitorsCount(state);
     let updatedUserName = '';
 
     for (const id of sortedParticipantIds) {

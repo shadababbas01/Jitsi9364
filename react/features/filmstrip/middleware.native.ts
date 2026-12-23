@@ -1,6 +1,8 @@
-import { PARTICIPANT_JOINED, PARTICIPANT_LEFT } from '../base/participants/actionTypes';
+import { UPDATE_CONFIG } from '../base/config/actionTypes';
+import { PARTICIPANT_JOINED, PARTICIPANT_LEFT, PARTICIPANT_UPDATED } from '../base/participants/actionTypes';
 import MiddlewareRegistry from '../base/redux/MiddlewareRegistry';
 import { CLIENT_RESIZED, SAFE_AREA_INSETS_CHANGED, SET_ASPECT_RATIO } from '../base/responsive-ui/actionTypes';
+import { isWorkshopWebinarEnabled } from '../webinar/functions';
 
 import { setTileViewDimensions } from './actions.native';
 import { updateRemoteParticipants, updateRemoteParticipantsOnLeave } from './functions.native';
@@ -29,6 +31,19 @@ MiddlewareRegistry.register(store => next => action => {
         break;
     case PARTICIPANT_JOINED: {
         updateRemoteParticipants(store, false, action.participant?.id);
+        break;
+    }
+    case PARTICIPANT_UPDATED: {
+        // In a webinar a role change moves a participant between the audience and the presenters' tiles.
+        if (typeof action.participant?.role !== 'undefined' && isWorkshopWebinarEnabled(store.getState())) {
+            updateRemoteParticipants(store, true);
+        }
+        break;
+    }
+    case UPDATE_CONFIG: {
+        if (typeof action.config?.enableWebinar !== 'undefined') {
+            updateRemoteParticipants(store, true);
+        }
         break;
     }
     }

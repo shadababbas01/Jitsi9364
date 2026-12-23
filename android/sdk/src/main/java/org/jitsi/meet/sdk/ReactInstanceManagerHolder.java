@@ -30,6 +30,7 @@ import com.facebook.react.bridge.ReactContext;
 import com.facebook.react.common.LifecycleState;
 import com.facebook.react.modules.core.DeviceEventManagerModule;
 import com.facebook.react.uimanager.ViewManager;
+import com.facebook.react.views.text.ReactFontManager;
 import com.oney.WebRTCModule.EglUtils;
 import com.oney.WebRTCModule.WebRTCModuleOptions;
 
@@ -215,6 +216,26 @@ public class ReactInstanceManagerHolder {
      *
      * @param app {@code Application}
      */
+    /**
+     * Makes the host app's Poppins font family (res/font/poppins.xml, with all its weights) available to React Native
+     * as fontFamily "Poppins", so that SDK screens can match the host's popups. React Native only finds fonts in
+     * assets/fonts by itself. The font is looked up by name, so a host without it simply keeps the system font.
+     *
+     * @param app the application whose resources hold the font
+     */
+    private static void registerHostFonts(Application app) {
+        try {
+            @SuppressLint("DiscouragedApi")
+            int poppinsId = app.getResources().getIdentifier("poppins", "font", app.getPackageName());
+
+            if (poppinsId != 0) {
+                ReactFontManager.getInstance().addCustomFont(app, "Poppins", poppinsId);
+            }
+        } catch (Exception e) {
+            JitsiMeetLogger.w(e, TAG + " Could not register the host's Poppins font");
+        }
+    }
+
     public static void initReactInstanceManager(Application app) {
         if (reactInstanceManager != null) {
             return;
@@ -232,6 +253,8 @@ public class ReactInstanceManagerHolder {
                 options.videoEncoderFactory = new JitsiVideoEncoderFactory(eglContext);
             }
         }
+
+        registerHostFonts(app);
 
         JitsiMeetLogger.d(TAG, "initializing RN");
 

@@ -8,11 +8,14 @@ import {
     getParticipantById,
     getPinnedParticipant,
     getRemoteParticipants,
-    getVirtualScreenshareParticipantByOwnerId
+    getVirtualScreenshareParticipantByOwnerId,
+    isParticipantModerator
 } from '../base/participants/functions';
+import { IParticipant } from '../base/participants/types';
 import { toState } from '../base/redux/functions';
 import { isStageFilmstripAvailable } from '../filmstrip/functions';
 import { getAutoPinSetting } from '../video-layout/functions';
+import { isWorkshopWebinarEnabled } from '../webinar/functions';
 
 import {
     SELECT_LARGE_VIDEO_PARTICIPANT,
@@ -112,6 +115,7 @@ export function setLargeVideoDimensions(height: number, width: number) {
 function _electLastVisibleRemoteParticipant(stateful: IStateful) {
     const state = toState(stateful);
     const tracks = state['features/base/tracks'];
+    const isWebinarViewer = _getWebinarViewerTest(state);
 
     // First we try to get most recent remote video track.
     for (let i = tracks.length - 1; i >= 0; --i) {
@@ -120,7 +124,8 @@ function _electLastVisibleRemoteParticipant(stateful: IStateful) {
         if (!track.local && track.mediaType === MEDIA_TYPE.VIDEO && track.participantId) {
             const participant = getParticipantById(state, track.participantId);
 
-            if (participant) {
+            // A viewer can briefly hold a track before the role decision disposes it.
+            if (participant && !isWebinarViewer(participant)) {
                 return participant;
             }
         }
@@ -137,11 +142,13 @@ function _electLastVisibleRemoteParticipant(stateful: IStateful) {
  * @returns {(string|undefined)}
  */
 function _electParticipantInLargeVideo(state: IReduxState) {
+    const isWebinarViewer = _getWebinarViewerTest(state);
+
     // If a participant is pinned, they will be shown in the LargeVideo (regardless of whether they are local or
     // remote) when the filmstrip on stage is disabled.
     let participant = getPinnedParticipant(state);
 
-    if (participant) {
+    if (participant && !isWebinarViewer(participant)) {
         return participant.id;
     }
 
@@ -167,7 +174,7 @@ function _electParticipantInLargeVideo(state: IReduxState) {
 
     // Next, pick the dominant speaker (other than self).
     participant = getDominantSpeakerParticipant(state);
-    if (participant && !participant.local) {
+    if (participant && !participant.local && !isWebinarViewer(participant)) {
         // Return the screensharing participant id associated with this endpoint if multi-stream is enabled and
         // auto_pin_latest_screen_share setting is disabled.
         const screenshareParticipant = getVirtualScreenshareParticipantByOwnerId(state, participant.id);
@@ -191,11 +198,30 @@ function _electParticipantInLargeVideo(state: IReduxState) {
     for (let i = participants.length; i > 0 && !participant; i--) {
         const p = participants[i - 1];
 
-        !p.botType && (participant = p);
+        !p.botType && !isWebinarViewer(p) && (participant = p);
     }
     if (participant) {
         return participant.id;
     }
 
-    return getLocalParticipant(state)?.id;
+    const local = getLocalParticipant(state);
+
+    // A webinar viewer never falls back to themselves on the stage.
+    return local && isWebinarViewer(local) ? undefined : local?.id;
+}
+
+/**
+ * Returns a test telling whether a participant is a webinar viewer, who never owns the stage. Outside a webinar
+ * session the test is always false.
+ *
+ * @param {IReduxState} state - The redux state.
+ * @returns {Function}
+ */
+function _getWebinarViewerTest(state: IReduxState): (participant: IParticipant) => boolean {
+    if (!isWorkshopWebinarEnabled(state)) {
+        return () => false;
+    }
+
+    // Screen shares and other fake participants carry no role, so only real people are tested.
+    return participant => !participant.fakeParticipant && !isParticipantModerator(participant);
 }

@@ -5,6 +5,7 @@ import {
     CLEAR_VISITOR_PROMOTION_REQUEST,
     I_AM_VISITOR_MODE,
     SET_IN_VISITORS_QUEUE,
+    SET_IS_DEMOTING_TO_VIEWER,
     SET_VISITORS_SUPPORTED,
     SET_VISITOR_DEMOTE_ACTOR,
     SUBSCRIBE_VISITORS_LIST,
@@ -19,6 +20,7 @@ const DEFAULT_STATE = {
     iAmVisitor: false,
     inQueue: false,
     inQueueCount: 0,
+    isDemotingToViewer: false,
     showNotification: false,
     supported: false,
     promotionRequests: [],
@@ -32,6 +34,7 @@ export interface IVisitorsState {
     iAmVisitor: boolean;
     inQueue: boolean;
     inQueueCount?: number;
+    isDemotingToViewer: boolean;
     promotionRequests: IPromotionRequest[];
     supported: boolean;
     visitors: IVisitorListParticipant[];
@@ -59,7 +62,16 @@ ReducerRegistry.register<IVisitorsState>('features/visitors', (state = DEFAULT_S
             // If the action was called because a visitor was promoted don't clear the iAmVisitor field. It will be set
             // to false with the I_AM_VISITOR_MODE action and we will be able to distinguish leaving the conference use
             // case and promoting a visitor use case.
-            iAmVisitor: action.isRedirect ? state.iAmVisitor : DEFAULT_STATE.iAmVisitor
+            iAmVisitor: action.isRedirect ? state.iAmVisitor : DEFAULT_STATE.iAmVisitor,
+
+            // The move back to viewer disconnects first; keep the flag so the KICKED handler still sees it.
+            isDemotingToViewer: state.isDemotingToViewer
+        };
+    }
+    case SET_IS_DEMOTING_TO_VIEWER: {
+        return {
+            ...state,
+            isDemotingToViewer: action.value
         };
     }
     case UPDATE_VISITORS_IN_QUEUE_COUNT: {

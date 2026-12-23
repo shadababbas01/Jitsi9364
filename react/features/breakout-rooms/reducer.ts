@@ -1,6 +1,7 @@
 import ReducerRegistry from '../base/redux/ReducerRegistry';
 
 import {
+    SET_ROOM_SWITCHING,
     UPDATE_BREAKOUT_ROOMS,
     _RESET_BREAKOUT_ROOMS,
     _UPDATE_ROOM_COUNTER
@@ -10,11 +11,18 @@ import { IRooms } from './types';
 
 const DEFAULT_STATE = {
     rooms: {},
-    roomCounter: 0
+    roomCounter: 0,
+    roomSwitching: false
 };
 
 export interface IBreakoutRoomsState {
     roomCounter: number;
+
+    /**
+     * Whether the local participant is moving between rooms. During the move the MUC role can drop for a
+     * moment, which webinar mode must not read as a demotion to viewer.
+     */
+    roomSwitching: boolean;
     rooms: IRooms;
 }
 
@@ -23,6 +31,11 @@ export interface IBreakoutRoomsState {
  */
 ReducerRegistry.register<IBreakoutRoomsState>(FEATURE_KEY, (state = DEFAULT_STATE, action): IBreakoutRoomsState => {
     switch (action.type) {
+    case SET_ROOM_SWITCHING:
+        return {
+            ...state,
+            roomSwitching: action.roomSwitching
+        };
     case _UPDATE_ROOM_COUNTER:
         return {
             ...state,
@@ -38,7 +51,10 @@ ReducerRegistry.register<IBreakoutRoomsState>(FEATURE_KEY, (state = DEFAULT_STAT
         };
     }
     case _RESET_BREAKOUT_ROOMS: {
-        return DEFAULT_STATE;
+        return {
+            ...DEFAULT_STATE,
+            roomSwitching: state.roomSwitching
+        };
     }
     }
 

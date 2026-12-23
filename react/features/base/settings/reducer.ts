@@ -31,6 +31,7 @@ const DEFAULT_STATE: ISettingsState = {
     micDeviceId: undefined,
     readCaptionsAloud: false,
     readChatAloud: true,
+    readChatAloudEnabled: false,
     serverURL: undefined,
     hideShareAudioHelper: false,
     showSubtitlesOnStage: false,
@@ -95,6 +96,12 @@ export interface ISettingsState {
      * Whether chat messages received from other participants are read aloud as they arrive.
      */
     readChatAloud?: boolean;
+
+    /**
+     * The same for a webinar viewer, who has it off unless they turn it on. A key of its own, so that a value saved
+     * under readChatAloud (on by default) does not turn it on for them.
+     */
+    readChatAloudEnabled?: boolean;
     serverURL?: string;
     showSubtitlesOnStage?: boolean;
     soundsIncomingMessage?: boolean;

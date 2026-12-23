@@ -2,7 +2,41 @@ import { IReduxState } from '../app/types';
 import { IStateful } from '../base/app/types';
 import { MEET_FEATURES } from '../base/jwt/constants';
 import { isJwtFeatureEnabled } from '../base/jwt/functions';
+import {
+    getLocalParticipant,
+    getRemoteParticipants,
+    isParticipantModerator,
+    isScreenShareParticipant
+} from '../base/participants/functions';
+import { IParticipant } from '../base/participants/types';
 import { toState } from '../base/redux/functions';
+
+/**
+ * Whether this is a webinar session: {@code config.enableWebinar} and a JWT with {@code isWorkshop: true}.
+ * Kept here rather than imported from features/webinar, which imports this module.
+ *
+ * @param {IReduxState} state - The redux state.
+ * @returns {boolean}
+ */
+function _isWebinarSession(state: IReduxState): boolean {
+    return Boolean(state['features/base/config'].enableWebinar && state['features/base/jwt'].isWorkshop === true);
+}
+
+/**
+ * Whether a participant counts as a webinar viewer: a real person without the moderator role.
+ *
+ * @param {IParticipant} participant - The participant.
+ * @returns {boolean}
+ */
+function _isCountableWebinarViewer(participant?: IParticipant): boolean {
+    return Boolean(
+        participant
+        && !isParticipantModerator(participant)
+        && !isScreenShareParticipant(participant)
+        && !participant.fakeParticipant
+        && !participant.botType
+    );
+}
 
 /**
  * A short string to represent the number of visitors.
@@ -53,6 +87,18 @@ export function getVisitorsCount(stateful: IStateful) {
         return 0;
     }
 
+    // Webinar viewers share the presenters' MUC, so the server-side visitor count stays empty: count them here.
+    if (_isWebinarSession(state)) {
+        const local = getLocalParticipant(state);
+        let count = _isCountableWebinarViewer(local) ? 1 : 0;
+
+        for (const participant of getRemoteParticipants(state).values()) {
+            _isCountableWebinarViewer(participant) && count++;
+        }
+
+        return count;
+    }
+
     return state['features/visitors'].count ?? 0;
 }
 
@@ -64,7 +110,14 @@ export function getVisitorsCount(stateful: IStateful) {
  * @returns {number} - The number of visitors in queue.
  */
 export function getVisitorsInQueueCount(stateful: IStateful) {
-    return toState(stateful)['features/visitors'].inQueueCount ?? 0;
+    const state = toState(stateful);
+
+    // In a webinar the "queue" is every viewer already in the room while the session is not live.
+    if (_isWebinarSession(state) && state['features/base/conference'].metadata?.visitors?.live === false) {
+        return getVisitorsCount(state);
+    }
+
+    return state['features/visitors'].inQueueCount ?? 0;
 }
 
 /**
@@ -117,7 +170,14 @@ export function isVisitorsLive(stateful: IStateful) {
  * @returns {boolean} Whether current participant is visitor and is in queue.
  */
 export function showVisitorsQueue(stateful: IStateful) {
-    return toState(stateful)['features/visitors'].inQueue;
+    const state = toState(stateful);
+
+    return Boolean(
+        state['features/visitors'].inQueue
+        || (_isWebinarSession(state)
+            && state['features/visitors'].iAmVisitor
+            && state['features/base/conference'].metadata?.visitors?.live === false)
+    );
 }
 
 /**

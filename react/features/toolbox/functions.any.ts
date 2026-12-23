@@ -5,8 +5,13 @@ import { IGUMPendingState } from '../base/media/types';
 import { IParticipantFeatures } from '../base/participants/types';
 import { toState } from '../base/redux/functions';
 import { iAmVisitor } from '../visitors/functions';
+import {
+    isLocalWebinarSpeaker,
+    isLocalWebinarSpeakerAuthorized,
+    isWorkshopWebinarEnabled
+} from '../webinar/functions';
 
-import { VISITORS_MODE_BUTTONS } from './constants';
+import { VISITORS_MODE_BUTTONS, WEBINAR_VISITOR_BUTTONS } from './constants';
 
 /**
  * Indicates if the audio mute button is disabled or not.
@@ -18,8 +23,29 @@ export function isAudioMuteButtonDisabled(state: IReduxState) {
     const { available, muted, unmuteBlocked, gumPending } = state['features/base/media'].audio;
     const { startSilent } = state['features/base/config'];
 
+    // A webinar viewer granted the microphone stays a viewer. They may unmute once the shared metadata confirms the
+    // grant, because only then will the publish gate add their audio track to the conference.
+    const visitorBlocked = iAmVisitor(state) && !isLocalWebinarSpeakerAuthorized(state);
+
     return Boolean(!available || startSilent || (muted && unmuteBlocked) || gumPending !== IGUMPendingState.NONE
-        || iAmVisitor(state));
+        || visitorBlocked);
+}
+
+/**
+ * Returns the toolbar buttons a visitor may use. A webinar viewer gets the webinar set, plus the microphone while
+ * a presenter grants it; a stock visitor gets the visitors mode set.
+ *
+ * @param {IStateful} stateful - The redux store or {@code getState} function.
+ * @returns {string[]}
+ */
+export function getVisitorModeButtons(stateful: IStateful): string[] {
+    const state = toState(stateful);
+
+    if (!isWorkshopWebinarEnabled(state)) {
+        return VISITORS_MODE_BUTTONS;
+    }
+
+    return isLocalWebinarSpeaker(state) ? [ ...WEBINAR_VISITOR_BUTTONS, 'microphone' ] : WEBINAR_VISITOR_BUTTONS;
 }
 
 /**
@@ -71,7 +97,9 @@ export function getToolbarButtons(stateful: IStateful, definedToolbarButtons: st
     let buttons = Array.isArray(toolbarButtons) ? toolbarButtons : definedToolbarButtons;
 
     if (iAmVisitor(state)) {
-        buttons = VISITORS_MODE_BUTTONS.filter(button => buttons.indexOf(button) > -1);
+        const allowed = getVisitorModeButtons(state);
+
+        buttons = allowed.filter(button => buttons.indexOf(button) > -1);
     }
 
     if (customButtons) {

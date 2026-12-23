@@ -9,7 +9,12 @@ import { getLocalMicRecorderNativeModule } from '../../../audio-extraction/funct
 import Icon from '../../../base/icons/components/Icon';
 import { IconMessage, IconMic, IconMicSlash, IconVolumeOff, IconVolumeUp } from '../../../base/icons/svg';
 import { updateSettings } from '../../../base/settings/actions';
-import { getCaptionsTtsNativeModule, isChatTtsEnabled, isReadingAloud } from '../../../caption-tts/functions.native';
+import {
+    getCaptionsTtsNativeModule,
+    isChatTtsEnabled,
+    isChatTtsWebinarViewer,
+    isReadingAloud
+} from '../../../caption-tts/functions.native';
 import { setLiveTranslationActive, setLiveTranslationMic } from '../../../live-translation/actions';
 import { getLiveTranslationState } from '../../../live-translation/functions.native';
 
@@ -98,6 +103,7 @@ function ChatCallConsole({ inputVisible, onToggleInput }: {
     const { setDictating } = useContext(ChatCallContext);
 
     const readAloud = useSelector(isChatTtsEnabled);
+    const isWebinarViewer = useSelector(isChatTtsWebinarViewer);
     const readingAloud = useSelector(isReadingAloud);
     const { active, dictating, error, micOn, pending } = useSelector(getLiveTranslationState);
 
@@ -158,8 +164,10 @@ function ChatCallConsole({ inputVisible, onToggleInput }: {
             ttsRef.current?.stop();
         }
 
-        dispatch(updateSettings({ readChatAloud: !readAloud }));
-    }, [ dispatch, readAloud ]);
+        dispatch(updateSettings(isWebinarViewer
+            ? { readChatAloudEnabled: !readAloud }
+            : { readChatAloud: !readAloud }));
+    }, [ dispatch, isWebinarViewer, readAloud ]);
 
     if (!canRecord && !canReadAloud) {
         return null;

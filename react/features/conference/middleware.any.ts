@@ -29,6 +29,7 @@ import { SET_REDUCED_UI } from '../base/responsive-ui/actionTypes';
 import { LOWER_HAND_MESSAGE } from '../base/tracks/constants';
 import { BUTTON_TYPES } from '../base/ui/constants.any';
 import { isEmbedded } from '../base/util/embedUtils';
+import { setRoomSwitching } from '../breakout-rooms/actions';
 import { isCalendarEnabled } from '../calendar-sync/functions';
 import FeedbackDialog from '../feedback/components/FeedbackDialog';
 import { setFilmstripEnabled } from '../filmstrip/actions.any';
@@ -57,6 +58,7 @@ MiddlewareRegistry.register(store => next => action => {
     switch (action.type) {
     case CONFERENCE_JOINED: {
         _conferenceJoined(store);
+        store.dispatch(setRoomSwitching(false));
 
         break;
     }
@@ -70,6 +72,8 @@ MiddlewareRegistry.register(store => next => action => {
     case DISMISS_CALENDAR_NOTIFICATION:
     case CONFERENCE_LEFT:
     case CONFERENCE_FAILED: {
+        // CONFERENCE_LEFT is part of a breakout room move, so only a failed join ends the move.
+        action.type === CONFERENCE_FAILED && store.dispatch(setRoomSwitching(false));
         clearInterval(intervalID);
         intervalID = null;
 

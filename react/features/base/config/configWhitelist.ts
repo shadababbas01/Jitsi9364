@@ -149,6 +149,7 @@ export default [
     'enableRemb',
     'enableSaveLogs',
     'enableTalkWhileMuted',
+    'enableWebinar',
     'enableNoAudioDetection',
     'enableNoisyMicDetection',
     'enableTcc',

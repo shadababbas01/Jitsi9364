@@ -54,6 +54,11 @@ const DEFAULT_STATE = {
     properties: undefined
 };
 
+/**
+ * Moderator-granted feature access keyed by participant id.
+ */
+export type IModeratorFeatureAccess = Record<string, Record<string, boolean | undefined> | undefined>;
+
 export interface IConferenceMetadata {
     files: {
         [fileId: string]: {
@@ -67,6 +72,14 @@ export interface IConferenceMetadata {
             progress?: number;
             timestamp: number;
         };
+    };
+    permissions?: {
+        [key: string]: unknown;
+
+        /**
+         * Features a moderator granted per participant id, e.g. {@code { [id]: { webinarAudio: true } }}.
+         */
+        featureAccess?: IModeratorFeatureAccess;
     };
     recording?: {
         isTranscribingEnabled: boolean;

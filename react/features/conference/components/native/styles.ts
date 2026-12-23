@@ -43,6 +43,23 @@ export const INSECURE_ROOM_NAME_LABEL_COLOR = BaseTheme.palette.actionDanger;
 const TITLE_BAR_BUTTON_SIZE = 20;
 const ROUND_BUTTON_SIZE = 48;
 
+/**
+ * How far the picture-in-picture button is lifted above its slot, in dp, in every type of call.
+ */
+const PIP_BUTTON_LIFT = -BaseTheme.spacing[2];
+
+/**
+ * How far below the top of the conference the side toolbar's first button starts, in dp, in portrait and in
+ * landscape. The title bar's picture-in-picture button lines up with it.
+ */
+export const SIDE_TOOLBAR_TOP = BaseTheme.spacing[4];
+export const SIDE_TOOLBAR_TOP_LANDSCAPE = 12;
+
+/**
+ * The title bar's own top padding, in dp.
+ */
+export const TITLE_BAR_PADDING_TOP = BaseTheme.spacing[2];
+
 const SCREEN_WIDTH = Dimensions.get('window').width;
 const SCALE = 414;
 const WIDTH = 414;
@@ -250,6 +267,9 @@ export default {
         height: ROUND_BUTTON_SIZE,
         justifyContent: 'center',
         marginLeft: BaseTheme.spacing[3],
+
+        // Lifts the picture-in-picture button closer to the top edge of the audio call header.
+        transform: [ { translateY: PIP_BUTTON_LIFT } ],
         width: ROUND_BUTTON_SIZE,
         zIndex: 1
     },
@@ -267,11 +287,12 @@ export default {
         flexDirection: 'row',
         justifyContent: 'space-between',
         paddingHorizontal: BaseTheme.spacing[3],
-        paddingTop: BaseTheme.spacing[2]
+        paddingTop: TITLE_BAR_PADDING_TOP
     },
 
     titleBarLeft: {
         alignItems: 'flex-start',
+
         width: 66
     },
 
@@ -304,6 +325,19 @@ export default {
             width: ROUND_BUTTON_SIZE
         },
         underlayColor: 'transparent'
+    },
+
+    meetingNameRow: {
+        alignItems: 'center',
+        alignSelf: 'stretch',
+        flexDirection: 'row',
+        justifyContent: 'center'
+    },
+
+    // Beside the webinar participant count the name only shrinks, rather than stretching across the row.
+    meetingNameBesideCount: {
+        alignSelf: 'auto',
+        maxWidth: undefined
     },
 
     meetingName: {
@@ -404,7 +438,7 @@ export default {
     sideToolbar: {
         position: 'absolute',
         right: BaseTheme.spacing[3],
-        top: BaseTheme.spacing[4],
+        top: SIDE_TOOLBAR_TOP,
         zIndex: 2
     },
 

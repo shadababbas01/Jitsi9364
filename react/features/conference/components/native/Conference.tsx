@@ -68,6 +68,10 @@ import { setToolboxVisible } from '../../../toolbox/actions.native';
 import Toolbox from '../../../toolbox/components/native/Toolbox';
 import { isToolboxVisible } from '../../../toolbox/functions.native';
 import { setTileView } from '../../../video-layout/actions.any';
+import VisitorsQueue from '../../../visitors/components/native/VisitorsQueue';
+import { showVisitorsQueue } from '../../../visitors/functions';
+import webinarStyles from '../../../webinar/components/native/styles';
+import { isWorkshopVisitor } from '../../../webinar/functions';
 import {
     AbstractConference,
     type AbstractProps,
@@ -222,6 +226,11 @@ interface IProps extends AbstractProps {
      * Indicates whether the lobby screen should be visible.
      */
     _showLobby: boolean;
+
+    /**
+     * Whether the local webinar viewer waits for the session to go live.
+     */
+    _showWebinarWaiting: boolean;
 
     /**
      * Indicates whether the car mode is enabled.
@@ -945,6 +954,16 @@ class Conference extends AbstractConference<IProps, State> {
                 <S2SV2TranslationPanel onPress={this._onClick} />
 
                 {/*
+                  * A webinar viewer joined before the presenters went live waits here, in the room already. Drawn
+                  * under the toolbox so hang up stays within reach; Go Live from a presenter takes it away.
+                  */
+                    this.props._showWebinarWaiting
+                    && <View style = { webinarStyles.visitorsQueueOverlay as ViewStyle }>
+                        <VisitorsQueue />
+                    </View>
+                }
+
+                {/*
                   * The toolbox is overlaid last, in tile view and out of it alike, so that it stacks above the live
                   * captions, live translation and translated session panels drawn just before it - drawn earlier, a
                   * panel open over the large video covered it and left no way to reach hangup.
@@ -1103,6 +1122,7 @@ function _mapStateToProps(state: IReduxState, _ownProps: any) {
         _reducedUI: reducedUI,
         _s2sV2PanelWidth: getS2SV2PanelWidth(state),
         _showLobby: getIsLobbyVisible(state),
+        _showWebinarWaiting: isWorkshopVisitor(state) && showVisitorsQueue(state),
         _startCarMode: startCarMode,
         _toolboxVisible: isToolboxVisible(state),
         isTeamsCall: (settings?.callIdentityType || config.callIdentityType)

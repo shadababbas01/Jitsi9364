@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, View, ViewStyle } from 'react-native';
 import { Edge, SafeAreaView } from 'react-native-safe-area-context';
-import { connect, useSelector } from 'react-redux';
+import { connect, shallowEqual, useSelector } from 'react-redux';
 
 import { IReduxState, IStore } from '../../../app/types';
 import ColorSchemeRegistry from '../../../base/color-scheme/ColorSchemeRegistry';
@@ -9,12 +9,15 @@ import Platform from '../../../base/react/Platform.native';
 import { ASPECT_RATIO_WIDE } from '../../../base/responsive-ui/constants';
 import AudioDeviceToggleButton from '../../../mobile/audio-mode/components/AudioDeviceToggleButton';
 import { isSpeakerSelected } from '../../../mobile/audio-mode/functions';
+import LiveSpeechTranslationButton from '../../../subtitles/components/native/LiveSpeechTranslationButton';
 import { iAmVisitor } from '../../../visitors/functions';
+import { isWorkshopVisitor } from '../../../webinar/functions';
 import { customButtonPressed } from '../../actions.native';
-import { getVisibleNativeButtons, isToolboxVisible } from '../../functions.native';
+import { getVisibleNativeButtons, getVisitorModeButtons, isToolboxVisible } from '../../functions.native';
 import { useNativeToolboxButtons } from '../../hooks.native';
 import { IToolboxNativeButton } from '../../types';
 
+import RaiseHandButton from './RaiseHandButton';
 import styles from './styles';
 
 /**
@@ -26,6 +29,12 @@ interface IProps {
      * Whether we are in visitors mode.
      */
     _iAmVisitor: boolean;
+
+    /**
+     * Whether the local participant is a webinar viewer, who gets raise hand and live speech translation in the
+     * toolbar. Presenters keep the regular toolbar.
+     */
+    _isWebinarViewer: boolean;
 
     /**
      * Whether the call is coming out of the phone's loudspeaker.
@@ -54,6 +63,11 @@ interface IProps {
 }
 
 /**
+ * How many toolbar buttons fit at full size on a narrow phone.
+ */
+const MAX_BUTTONS_AT_FULL_SIZE = 5;
+
+/**
  * Implements the conference Toolbox on React Native.
  *
  * @param {Object} props - The props of the component.
@@ -62,6 +76,7 @@ interface IProps {
 function Toolbox(props: IProps) {
     const {
         _iAmVisitor,
+        _isWebinarViewer,
         _speakerOn,
         _videoMuted,
         _styles,
@@ -110,21 +125,21 @@ function Toolbox(props: IProps) {
     } = useSelector((state: IReduxState) => state['features/toolbox']);
 
     const allButtons = useNativeToolboxButtons(customToolbarButtons);
+    const visitorButtons = useSelector(getVisitorModeButtons, shallowEqual);
 
     const { mainMenuButtons, overflowMenuButtons } = getVisibleNativeButtons({
         allButtons,
         clientWidth,
         iAmVisitor: _iAmVisitor,
         mainToolbarButtonsThresholds,
-        toolbarButtons
+        toolbarButtons,
+        visitorButtons
     });
 
     const bottomEdge = Platform.OS === 'ios' && _visible;
     const {
         buttonStylesBorderless,
-        hangupButtonStyles,
-        raiseHandButtonStyles,
-        raiseHandToggledButtonStyles
+        hangupButtonStyles
     } = _styles;
     const style = {
         ...styles.toolbox,
@@ -146,9 +161,21 @@ function Toolbox(props: IProps) {
         style.justifyContent = 'center';
     }
 
+    // A webinar viewer has fewer buttons: the pill hugs them instead of spreading them across a fixed width.
+    if (_isWebinarViewer) {
+        Object.assign(style, {
+            maxWidth: '96%',
+            width: undefined
+        });
+    }
+
     const allVisibleButtons = [...(mainMenuButtons || []), ...(overflowMenuButtons || [])];
     const pick = (key: string) => allVisibleButtons.find(button => button.key === key);
     const orderedButtons = [
+        _isWebinarViewer && {
+            key: 'raisehand',
+            Content: RaiseHandButton
+        } as IToolboxNativeButton,
         pick('overflowmenu'),
         pick('camera'),
         {
@@ -156,13 +183,20 @@ function Toolbox(props: IProps) {
             Content: AudioDeviceToggleButton
         } as IToolboxNativeButton,
         pick('microphone'),
+        _isWebinarViewer && {
+            key: 'livetranslation',
+            Content: LiveSpeechTranslationButton
+        } as IToolboxNativeButton,
         pick('hangup')
     ].filter(Boolean) as IToolboxNativeButton[];
 
-    const iconSize = isLandscape ? 25 : 27;
-    const buttonSize = isLandscape ? 48 : 50;
-    const buttonRadius = isLandscape ? 24 : 24;
-    const buttonMarginHorizontal = isLandscape ? 5 : 6;
+    // A webinar adds raise hand and live speech translation; smaller buttons keep the pill within narrow phones.
+    const isCrowded = orderedButtons.length > MAX_BUTTONS_AT_FULL_SIZE;
+    const isVeryCrowded = orderedButtons.length > MAX_BUTTONS_AT_FULL_SIZE + 1;
+    const iconSize = isVeryCrowded ? 23 : isLandscape || isCrowded ? 25 : 27;
+    const buttonSize = isVeryCrowded ? 42 : isLandscape ? 48 : isCrowded ? 46 : 50;
+    const buttonRadius = buttonSize / 2;
+    const buttonMarginHorizontal = isVeryCrowded ? 3 : isLandscape ? 5 : isCrowded ? 4 : 6;
 
     const baseButtonStyle = {
         ...buttonStylesBorderless.style,
@@ -218,29 +252,6 @@ function Toolbox(props: IProps) {
             backgroundColor: '#FF3B30'
         }
     };
-    const dynamicRaiseHandStyles = {
-        ...raiseHandButtonStyles,
-        iconStyle: {
-            ...raiseHandButtonStyles.iconStyle,
-            fontSize: iconSize
-        },
-        style: {
-            ...raiseHandButtonStyles.style,
-            ...baseButtonStyle,
-            backgroundColor: 'grey'
-        }
-    };
-    const dynamicRaiseHandToggledStyles = {
-        ...raiseHandToggledButtonStyles,
-        iconStyle: {
-            ...raiseHandToggledButtonStyles.iconStyle,
-            fontSize: iconSize
-        },
-        style: {
-            ...raiseHandToggledButtonStyles.style,
-            ...baseButtonStyle
-        }
-    };
     const audiorouteUsesWhiteBg = _speakerOn;
 
     const renderToolboxButtons = () => {
@@ -259,8 +270,10 @@ function Toolbox(props: IProps) {
                             isToolboxButton={true}
                             key={key}
                             toggledStyles={
-                                key === 'raisehand'
-                                    ? dynamicRaiseHandToggledStyles
+                                // Raised hand and running live speech translation read like the speaker button: a white
+                                // circle with a black icon.
+                                key === 'raisehand' || key === 'livetranslation'
+                                    ? whiteCircleStyles
                                     : key === 'microphone'
                                         ? whiteCircleStylesMutedMic
                                         : undefined
@@ -269,7 +282,7 @@ function Toolbox(props: IProps) {
                                 key === 'hangup'
                                     ? dynamicHangupStyles
                                     : key === 'raisehand'
-                                        ? dynamicRaiseHandStyles
+                                        ? darkCircleStyles
                                         : key === 'audioroute'
                                             ? audiorouteUsesWhiteBg ? whiteCircleStyles : darkCircleStyles
                                             : key === 'camera'
@@ -315,6 +328,7 @@ function Toolbox(props: IProps) {
 function _mapStateToProps(state: IReduxState) {
     return {
         _iAmVisitor: iAmVisitor(state),
+        _isWebinarViewer: isWorkshopVisitor(state),
         _speakerOn: isSpeakerSelected(state),
         _videoMuted: Boolean(state['features/base/media']?.video?.muted),
         _styles: ColorSchemeRegistry.get(state, 'Toolbox'),

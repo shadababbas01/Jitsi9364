@@ -79,3 +79,14 @@ export const UPDATE_VISITORS_LIST = 'UPDATE_VISITORS_LIST';
  * and the client should subscribe for updates.
  */
 export const SUBSCRIBE_VISITORS_LIST = 'SUBSCRIBE_VISITORS_LIST';
+
+/**
+ * The type of (redux) action which marks that the local participant is being moved back to viewer. It
+ * survives CONFERENCE_WILL_LEAVE so the KICKED handler can tell the move apart from a kick.
+ *
+ * {
+ *     type: SET_IS_DEMOTING_TO_VIEWER,
+ *     value: boolean
+ * }
+ */
+export const SET_IS_DEMOTING_TO_VIEWER = 'SET_IS_DEMOTING_TO_VIEWER';

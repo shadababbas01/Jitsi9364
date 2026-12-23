@@ -3,6 +3,7 @@ import { readyToClose } from '../../mobile/external-api/actions';
 import { transcriberJoined, transcriberLeft } from '../../transcribing/actions';
 import { setIAmVisitor } from '../../visitors/actions';
 import { iAmVisitor } from '../../visitors/functions';
+import { isWorkshopMediaRestricted } from '../../webinar/functions';
 import { overwriteConfig } from '../config/actions';
 import { getReplaceParticipant } from '../config/functions';
 import { connect, disconnect, hangup } from '../connection/actions';
@@ -94,10 +95,15 @@ import { IConferenceMetadata, IJitsiConference } from './reducer';
  * @param {JitsiConference} conference - The JitsiConference instance.
  * @param {Dispatch} dispatch - The Redux dispatch function.
  * @param {Object} state - The Redux state.
+ * @param {Function} getState - The Redux getState function, for listeners that need the current state.
  * @private
  * @returns {void}
  */
-function _addConferenceListeners(conference: IJitsiConference, dispatch: IStore['dispatch'], state: IReduxState) {
+function _addConferenceListeners(
+        conference: IJitsiConference,
+        dispatch: IStore['dispatch'],
+        state: IReduxState,
+        getState: IStore['getState']) {
     // A simple logger for conference errors received through
     // the listener. These errors are not handled now, but logged.
     conference.on(JitsiConferenceEvents.CONFERENCE_ERROR,
@@ -146,6 +152,19 @@ function _addConferenceListeners(conference: IJitsiConference, dispatch: IStore[
     conference.on(
         JitsiConferenceEvents.KICKED,
         (participant: any, reason: any, isReplaced: boolean) => {
+            const currentState = getState();
+
+            // Moving back to viewer leaves the room on purpose: that is not a kick.
+            if (currentState['features/visitors'].isDemotingToViewer) {
+                return;
+            }
+
+            // A delayed kick of a conference we have already left behind must not end the current one.
+            const activeConference = currentState['features/base/conference'].conference;
+
+            if (activeConference && activeConference !== conference) {
+                return;
+            }
 
             if (isReplaced) {
                 const localParticipant = getLocalParticipant(state);
@@ -530,7 +549,8 @@ export function _conferenceWillJoin(conference: IJitsiConference) {
             = getLocalTracks(state['features/base/tracks'])
                 .map(t => t.jitsiTrack);
 
-        if (localTracks.length && !iAmVisitor(state)) {
+        // A webinar viewer joins without publishing anything: a microphone grant always comes after the join.
+        if (localTracks.length && !iAmVisitor(state) && !isWorkshopMediaRestricted(state)) {
             _addLocalTracksToConference(conference, localTracks);
         }
 
@@ -634,7 +654,7 @@ export function createConference(overrideRoom?: string | String) {
 
         dispatch(_conferenceWillJoin(conference));
 
-        _addConferenceListeners(conference, dispatch, state);
+        _addConferenceListeners(conference, dispatch, state, getState);
 
         sendLocalParticipant(state, conference);
 

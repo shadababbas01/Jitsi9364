@@ -21,8 +21,9 @@ import {
 } from '../base/tracks/functions';
 import { clearNotifications, showNotification } from '../notifications/actions';
 import { NOTIFICATION_TIMEOUT_TYPE } from '../notifications/constants';
+import { iAmVisitor } from '../visitors/functions';
 
-import { _RESET_BREAKOUT_ROOMS, _UPDATE_ROOM_COUNTER } from './actionTypes';
+import { SET_ROOM_SWITCHING, _RESET_BREAKOUT_ROOMS, _UPDATE_ROOM_COUNTER } from './actionTypes';
 import { FEATURE_KEY } from './constants';
 import {
     getBreakoutRooms,
@@ -179,6 +180,22 @@ export function sendParticipantToRoom(participantId: string, roomId: string) {
 }
 
 /**
+ * Marks whether the local participant is moving between breakout rooms.
+ *
+ * @param {boolean} roomSwitching - Whether a move is in progress.
+ * @returns {{
+ *     type: SET_ROOM_SWITCHING,
+ *     roomSwitching: boolean
+ * }}
+ */
+export function setRoomSwitching(roomSwitching: boolean) {
+    return {
+        type: SET_ROOM_SWITCHING,
+        roomSwitching
+    };
+}
+
+/**
  * Action to move to a room.
  *
  * @param {string} roomId - The room id to move to. If omitted move to the main room.
@@ -186,6 +203,13 @@ export function sendParticipantToRoom(participantId: string, roomId: string) {
  */
 export function moveToRoom(roomId?: string) {
     return async (dispatch: IStore['dispatch'], getState: IStore['getState']) => {
+        // Viewers only watch: a move would leave the room, reconnect and recreate local tracks for them.
+        if (iAmVisitor(getState())) {
+            logger.warn('moveToRoom: ignored for a visitor');
+
+            return;
+        }
+
         const mainRoomId = getMainRoom(getState)?.id;
         let _roomId: string | undefined | String = roomId || mainRoomId;
 
@@ -215,6 +239,7 @@ export function moveToRoom(roomId?: string) {
             return;
         }
 
+        dispatch(setRoomSwitching(true));
         dispatch({
             type: _RESET_BREAKOUT_ROOMS
         });

@@ -11,8 +11,18 @@ export interface IJwtState {
     };
     delayedLoadOfAvatarUrl?: string;
     group?: string;
+
+    /**
+     * Melp webinar claim: only the boolean {@code true} marks a webinar session.
+     */
+    isWorkshop?: boolean;
     jwt?: string;
     knownAvatarUrl?: string;
+
+    /**
+     * Melp webinar presenter claim. Issuers send it as a boolean, string or number.
+     */
+    moderator?: boolean | number | string;
     roomName?: string;
     server?: string;
     tenant?: string;

@@ -45,3 +45,13 @@ export const CONFERENCE_LEAVE_REASONS = {
  * The ID of the notification that is shown when the user is muted by focus.
  */
 export const START_MUTED_NOTIFICATION_ID = 'start-muted';
+
+/**
+ * Features a moderator can grant to an individual participant through the shared
+ * {@code permissions.featureAccess} conference metadata.
+ */
+export const MODERATOR_GRANTED_FEATURES = {
+    WEBINAR_AUDIO: 'webinarAudio'
+} as const;
+
+export type ModeratorGrantedFeature = typeof MODERATOR_GRANTED_FEATURES[keyof typeof MODERATOR_GRANTED_FEATURES];

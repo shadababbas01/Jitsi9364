@@ -87,6 +87,7 @@ import { IVirtualBackground } from '../virtual-background/reducer';
 import { IVisitorsState } from '../visitors/reducer';
 import { IVoiceTranslationState } from '../voice-translation/reducer';
 import { IWebHid } from '../web-hid/reducer';
+import { IWebinarState } from '../webinar/reducer';
 import { IWhiteboardState } from '../whiteboard/reducer';
 
 export interface IStore {
@@ -185,6 +186,7 @@ export interface IReduxState {
     'features/visitors': IVisitorsState;
     'features/voice-translation': IVoiceTranslationState;
     'features/web-hid': IWebHid;
+    'features/webinar': IWebinarState;
     'features/whiteboard': IWhiteboardState;
 }
 

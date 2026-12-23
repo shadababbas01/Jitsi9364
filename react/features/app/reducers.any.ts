@@ -55,5 +55,6 @@ import '../video-layout/reducer';
 import '../video-quality/reducer';
 import '../videosipgw/reducer';
 import '../visitors/reducer';
+import '../webinar/reducer';
 import '../voice-translation/reducer';
 import '../whiteboard/reducer';

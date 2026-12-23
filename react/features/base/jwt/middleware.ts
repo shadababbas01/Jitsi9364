@@ -6,6 +6,7 @@ import { IStore } from '../../app/types';
 import { isVpaasMeeting } from '../../jaas/functions';
 import { getCurrentConference } from '../conference/functions';
 import { SET_CONFIG } from '../config/actionTypes';
+import { updateConfig } from '../config/actions';
 import { CONNECTION_ESTABLISHED, SET_LOCATION_URL } from '../connection/actionTypes';
 import { participantUpdated } from '../participants/actions';
 import { getLocalParticipant } from '../participants/functions';
@@ -151,8 +152,17 @@ function _setJWT(store: IStore, next: Function, action: AnyAction) {
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
     const { jwt, type, ...actionPayload } = action;
 
+    // Webinar activation decided from the token. Applied after the reducer stores the claims so that every listener of
+    // UPDATE_CONFIG already sees jwt.isWorkshop. SET_CONFIG replaces the whole config, but each SET_CONFIG is followed by
+    // a fresh SET_JWT, so the flag is reapplied whenever the config is reloaded.
+    let enableWebinar: boolean | undefined;
+
     if (!Object.keys(actionPayload).length) {
         const state = store.getState();
+
+        // Webinar claims belong to one token: never carry them into a meeting joined with another token or none.
+        action.isWorkshop = undefined;
+        action.moderator = undefined;
 
         if (jwt) {
             let jwtPayload;
@@ -164,12 +174,15 @@ function _setJWT(store: IStore, next: Function, action: AnyAction) {
             }
 
             if (jwtPayload) {
-                const { context, iss, sub, roomName } = jwtPayload;
+                const { context, features: tokenFeatures, iss, isWorkshop, moderator, sub, roomName } = jwtPayload;
                 const { tokenGetUserInfoOutOfContext, tokenRespectTenant } = state['features/base/config'];
 
                 action.jwt = jwt;
                 action.issuer = iss;
                 action.roomName = roomName;
+                action.moderator = moderator;
+                action.isWorkshop = isWorkshop;
+                enableWebinar = _getWebinarActivation(isWorkshop, tokenFeatures, context?.features);
                 if (context) {
                     const user = _user2participant(context.user || {});
 
@@ -232,7 +245,69 @@ function _setJWT(store: IStore, next: Function, action: AnyAction) {
         }
     }
 
-    return next(action);
+    const result = next(action);
+
+    if (typeof enableWebinar !== 'undefined') {
+        store.dispatch(updateConfig({ enableWebinar }));
+    }
+
+    return result;
+}
+
+/**
+ * Reads a webinar feature flag that issuers send as a boolean, a string or a number.
+ *
+ * @param {unknown} value - The raw claim value.
+ * @returns {boolean|undefined} Undefined when the claim is absent.
+ */
+function _parseWebinarFlag(value: unknown): boolean | undefined {
+    if (typeof value === 'undefined' || value === null) {
+        return undefined;
+    }
+
+    return value === true || value === 'true' || value === 1 || value === '1';
+}
+
+/**
+ * Parses a JWT features claim, which some issuers send as a JSON string.
+ *
+ * @param {unknown} rawFeatures - The raw features claim.
+ * @returns {Object|undefined}
+ */
+function _normalizeFeatures(rawFeatures: unknown): Record<string, unknown> | undefined {
+    if (typeof rawFeatures === 'string') {
+        try {
+            const parsed = JSON.parse(rawFeatures);
+
+            return parsed && typeof parsed === 'object' ? parsed : undefined;
+        } catch (error) {
+            logger.warn('Failed to parse JWT features payload string.', error);
+
+            return undefined;
+        }
+    }
+
+    return rawFeatures && typeof rawFeatures === 'object' ? rawFeatures as Record<string, unknown> : undefined;
+}
+
+/**
+ * Decides whether the token turns on the webinar capability. The isWorkshop claim set to true always does; otherwise
+ * the features.webinar plan flag (top level or in the context) decides. This only sets config.enableWebinar: a
+ * session is a webinar only when isWorkshop is true as well.
+ *
+ * @param {unknown} isWorkshop - The isWorkshop claim.
+ * @param {unknown} tokenFeatures - The top-level features claim.
+ * @param {unknown} contextFeatures - The context.features claim.
+ * @returns {boolean|undefined} Undefined when the token says nothing about webinars.
+ */
+function _getWebinarActivation(isWorkshop: unknown, tokenFeatures: unknown, contextFeatures: unknown) {
+    if (isWorkshop === true) {
+        return true;
+    }
+
+    const features = _normalizeFeatures(tokenFeatures) || _normalizeFeatures(contextFeatures);
+
+    return _parseWebinarFlag(features?.webinar);
 }
 
 /**

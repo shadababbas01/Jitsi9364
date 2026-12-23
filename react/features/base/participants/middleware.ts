@@ -40,6 +40,8 @@ import {
 import { RAISE_HAND_SOUND_ID } from '../../reactions/constants';
 import { RECORDING_OFF_SOUND_ID, RECORDING_ON_SOUND_ID } from '../../recording/constants';
 import { iAmVisitor } from '../../visitors/functions';
+import { openManageVisitors } from '../../webinar/actions';
+import { canLocalManageVisitors, isWorkshopWebinarEnabled } from '../../webinar/functions';
 import { APP_WILL_MOUNT, APP_WILL_UNMOUNT } from '../app/actionTypes';
 import { CONFERENCE_JOINED, CONFERENCE_WILL_JOIN } from '../conference/actionTypes';
 import { forEachConference, getCurrentConference } from '../conference/functions';
@@ -95,6 +97,7 @@ import {
     getRemoteParticipants,
     hasRaisedHand,
     isLocalParticipantModerator,
+    isParticipantModerator,
     isScreenShareParticipant,
     isWhiteboardParticipant
 } from './functions';
@@ -180,7 +183,8 @@ MiddlewareRegistry.register(store => next => action => {
             raisedHandTimestamp
         }));
 
-        if (_iAmVisitor) {
+        // Stock visitors ask to be promoted; a webinar viewer's raised hand is an ordinary raised hand.
+        if (_iAmVisitor && !isWorkshopWebinarEnabled(store.getState())) {
             const notifyAction = isHandRaised
                 ? hideNotification(VISITOR_ASKED_TO_JOIN_NOTIFICATION_ID)
                 : showNotification({
@@ -938,6 +942,12 @@ function _raiseHandUpdated({ dispatch, getState }: IStore, conference: IJitsiCon
         return;
     }
 
+    if (isWorkshopWebinarEnabled(state)) {
+        _notifyWebinarRaisedHand(dispatch, getState, participantId, participantName);
+
+        return;
+    }
+
     let shouldDisplayAllowAudio = false;
     let shouldDisplayAllowVideo = false;
     let shouldDisplayAllowDesktop = false;
@@ -1046,6 +1056,48 @@ function _raiseHandUpdated({ dispatch, getState }: IStore, conference: IJitsiCon
 
     dispatch(playSound(RAISE_HAND_SOUND_ID));
 
+}
+
+/**
+ * Notifies a raised hand in a webinar session, without the raise-hand sound. A viewer's hand is shown only to
+ * those who manage the audience, with a shortcut to the audience panel where microphone access is granted;
+ * viewers are never told about each other.
+ *
+ * @param {Dispatch} dispatch - The redux dispatch function.
+ * @param {Function} getState - The redux getState function.
+ * @param {string} participantId - Who raised the hand.
+ * @param {string} participantName - Their display name.
+ * @returns {void}
+ */
+function _notifyWebinarRaisedHand(
+        dispatch: IStore['dispatch'],
+        getState: IStore['getState'],
+        participantId: string,
+        participantName: string) {
+    const state = getState();
+    const isViewer = !isParticipantModerator(getParticipantById(state, participantId));
+
+    if (isViewer && !canLocalManageVisitors(state)) {
+        return;
+    }
+
+    const { raisedHandsQueue } = state['features/base/participants'];
+    const title = raisedHandsQueue.length > 1
+        ? i18n.t('notify.raisedHands', {
+            participantName,
+            raisedHands: raisedHandsQueue.length - 1
+        })
+        : participantName;
+
+    dispatch(showNotification({
+        titleKey: 'notify.somebody',
+        title,
+        descriptionKey: isViewer ? 'notify.viewerRaisedHand' : 'notify.raisedHand',
+        concatText: true,
+        uid: RAISE_HAND_NOTIFICATION_ID,
+        customActionNameKey: [ isViewer ? 'notify.manageViewers' : 'notify.viewParticipants' ],
+        customActionHandler: [ () => dispatch(isViewer ? openManageVisitors() : openParticipantsPane()) ]
+    }, NOTIFICATION_TIMEOUT_TYPE.MEDIUM));
 }
 
 /**

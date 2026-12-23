@@ -28,11 +28,8 @@ export function shouldDisplayNotifications(stateful: IStateful) {
 export function arePollsDisabled(stateful: IStateful) {
     const state = toState(stateful);
 
-    const { conference } = state['features/base/conference'];
-
-    if (!conference?.getPolls()?.isSupported()) {
-        return true;
-    }
-
-    return state['features/base/config']?.disablePolls;
+    // Polls travel as ordinary conference messages (see polls/middleware), so they do not need the backend polls
+    // component that conference.getPolls().isSupported() looks for; Melp deployments do not run it. As on web, only
+    // the config switch turns them off.
+    return Boolean(state['features/base/config']?.disablePolls);
 }
